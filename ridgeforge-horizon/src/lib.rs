@@ -3,11 +3,13 @@
 //! Uses ONLY Horizon's official `ChunkGenerator` API (`register_chunk_generator` +
 //! `replace_level_generator`) pinned to commit `c666da0ce8`. Zero mixins.
 //!
-//! Reads `ridgeforge.toml` from the working/config directory if present, falling
-//! back safely to `Preset::Normal` with `structures_enabled = false`.
+//! Config lookup order:
+//! 1. `config/ridgeforge.toml` (recommended player location inside the Horizon instance)
+//! 2. `ridgeforge.toml` (working directory)
+//! 3. Safe `Preset::Normal` defaults (`structures_enabled = false`)
 
 use mod_api::{
-    BlockKey, ChunkAccess, ChunkBiomes, ChunkGenerator, ChunkPos, Hooks, Registrar,
+    self, BlockKey, ChunkAccess, ChunkBiomes, ChunkGenerator, ChunkPos, Hooks, Registrar,
     RegistrationContext, VanillaStages,
 };
 use ridgeforge_core::{Config, Preset, TerrainGenerator, CHUNK_SIZE};
@@ -16,7 +18,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-const CONFIG_PATH: &str = "ridgeforge.toml";
+const CONFIG_PATHS: [&str; 2] = ["config/ridgeforge.toml", "ridgeforge.toml"];
 
 /// Thread-safe, per-seed cache of `TerrainGenerator` instances for world workers.
 #[derive(Debug)]
@@ -59,28 +61,44 @@ impl RidgeForgeGenerator {
         g
     }
 
-    pub fn base_config(&self) -> &Config {
-        &self.base_config
+    /// Returns `true` if `chunk` contains any elevated river or lake (`y > sea_level`).
+    /// Used by `stages_at` to disable vanilla carvers for those chunks so caves never
+    /// open holes beneath elevated riverbeds or alpine lakes.
+    pub fn chunk_has_elevated_water(&self, seed: i64, pos: ChunkPos) -> bool {
+        let rf = self.generator_for_seed(seed);
+        let sea = rf.config().sea_level;
+        let base_x = pos.x * CHUNK_SIZE as i32;
+        let base_z = pos.z * CHUNK_SIZE as i32;
+        // Sample on a 4-block grid across the chunk (fast & catches every river/lake).
+        for lz in (0..CHUNK_SIZE as i32).step_by(4) {
+            for lx in (0..CHUNK_SIZE as i32).step_by(4) {
+                let s = rf.sample(base_x + lx, base_z + lz);
+                if (s.is_river || s.is_lake) && s.water_surface.unwrap_or(sea) > sea {
+                    return true;
+                }
+            }
+        }
+        false
     }
 }
 
 impl ChunkGenerator for RidgeForgeGenerator {
     fn create_biomes(&self, chunk: &mut dyn ChunkBiomes) {
-        let gen = self.generator_for_seed(chunk.seed());
+        let rf = self.generator_for_seed(chunk.seed());
         chunk.fill_biomes_from_noise(&mut |[qx, _qy, qz]| {
             let wx = (qx << 2) + 2;
             let wz = (qz << 2) + 2;
-            let s = gen.sample(wx, wz);
+            let s = rf.sample(wx, wz);
             Cow::Borrowed(s.biome_id)
         });
     }
 
     fn build_terrain(&self, chunk: &mut dyn ChunkAccess) {
-        let gen = self.generator_for_seed(chunk.seed());
+        let rf = self.generator_for_seed(chunk.seed());
         let pos = chunk.pos();
         let min_y = chunk.min_y();
         let max_y = min_y + chunk.height() - 1;
-        let sea = gen.config().sea_level;
+        let sea = rf.config().sea_level;
 
         let stone = chunk.state(self.stone);
         let deepslate = chunk.state(self.deepslate);
@@ -89,7 +107,7 @@ impl ChunkGenerator for RidgeForgeGenerator {
 
         let base_x = pos.x * CHUNK_SIZE as i32;
         let base_z = pos.z * CHUNK_SIZE as i32;
-        let hm = gen.generate_chunk(pos.x, pos.z);
+        let hm = rf.generate_chunk(pos.x, pos.z);
 
         for lz in 0..CHUNK_SIZE {
             let wz = base_z + lz as i32;
@@ -98,14 +116,12 @@ impl ChunkGenerator for RidgeForgeGenerator {
                 let top_h = hm.height(lx, lz).clamp(min_y, max_y);
                 let idx = lz * CHUNK_SIZE + lx;
 
-                // Bedrock floor + deepslate / stone body.
                 chunk.set_block([wx, min_y, wz], bedrock);
                 for y in (min_y + 1)..=top_h {
                     let state = if y < 0 { deepslate } else { stone };
                     chunk.set_block([wx, y, wz], state);
                 }
 
-                // Water fill for oceans, rivers, and inland lakes.
                 let water_top = if hm.is_river[idx] || hm.is_lake[idx] {
                     hm.water_surface[idx].max(sea)
                 } else {
@@ -130,27 +146,56 @@ impl ChunkGenerator for RidgeForgeGenerator {
         }
     }
 
+    /// Enable per-chunk `stages_at` while still owning every chunk (`owns_chunk` returns true).
+    fn declines_chunks(&self) -> bool {
+        true
+    }
+
+    fn owns_chunk(&self, _level: &str, _seed: i64, _pos: ChunkPos) -> bool {
+        true
+    }
+
+    /// Protect elevated rivers and lakes from vanilla carvers opening holes beneath them.
+    fn stages_at(&self, _level: &str, seed: i64, pos: ChunkPos) -> VanillaStages {
+        VanillaStages {
+            surface: true,
+            carvers: !self.chunk_has_elevated_water(seed, pos),
+            structures: self.base_config.structures_enabled,
+            features: true,
+        }
+    }
+
     /// Enable vanilla passive & structure creature spawn packs on generated chunks.
-    fn mobs_at(&self, _level: &str, _seed: i64, _pos: ChunkPos) -> bool {
+    fn vanilla_mobs_at(&self, _level: &str, _seed: i64, _pos: ChunkPos) -> bool {
         true
     }
 }
 
 /// Top-level native mod entry implementing `Hooks::register`.
+#[derive(Default)]
 pub struct RidgeForgeMod;
 
 impl RidgeForgeMod {
     pub fn load_config() -> Config {
-        match Config::load_or_default(Path::new(CONFIG_PATH)) {
-            Ok(cfg) => cfg,
-            Err(err) => {
-                eprintln!("[ridgeforge] invalid {CONFIG_PATH} ({err}); falling back to Normal defaults");
-                Config::preset(Preset::Normal, 0)
+        for path in CONFIG_PATHS {
+            let p = Path::new(path);
+            if p.exists() {
+                return match Config::load_or_default(p) {
+                    Ok(cfg) => cfg,
+                    Err(err) => {
+                        eprintln!(
+                            "[ridgeforge] invalid {path} ({err}); falling back to Normal defaults"
+                        );
+                        Config::preset(Preset::Normal, 0)
+                    }
+                };
             }
         }
+        Config::preset(Preset::Normal, 0)
     }
 }
 
+#[mod_api::horizon_mod]
 impl Hooks for RidgeForgeMod {
     fn register(&self, r: &mut dyn Registrar, _ctx: &RegistrationContext) {
         let cfg = Self::load_config();

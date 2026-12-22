@@ -127,3 +127,16 @@ fn structures_enabled_defaults_false_and_parses_in_toml() {
     assert_eq!(parsed.preset, Preset::Islands);
     assert!(parsed.structures_enabled);
 }
+
+#[test]
+fn config_file_preset_change_is_read_from_disk() {
+    let path = std::env::temp_dir().join("ridgeforge_test_preset.toml");
+    std::fs::write(&path, "seed = 777\npreset = \"extreme\"\nstructures_enabled = true\n")
+        .expect("write temp config");
+    let loaded = Config::load_or_default(&path).expect("load temp config");
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(loaded.seed, 777);
+    assert_eq!(loaded.preset, Preset::Extreme);
+    assert!(loaded.structures_enabled);
+    assert!((loaded.erosion_strength - 1.45).abs() < 1e-6);
+}
