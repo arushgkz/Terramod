@@ -98,7 +98,7 @@ impl TerrainGenerator {
         let mut s = self.landform.sample(x, z);
         if self.config().erosion_enabled && self.config().erosion_strength > 0.0 {
             let sea = self.config().sea_level as f64;
-            let land_mask = crate::noise::smoothstep(sea, sea + 14.0, s.height_f);
+            let land_mask = noise::smoothstep(sea, sea + 14.0, s.height_f);
             if land_mask > 0.0 {
                 let delta = self.erosion.sample_delta(&self.landform, x as f64, z as f64) * land_mask;
                 s.erosion = delta;

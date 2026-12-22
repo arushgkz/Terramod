@@ -13,10 +13,10 @@
 //!   (which vanishes smoothly to `0.0` at tile borders), **tile seams are
 //!   mathematically impossible** and results are **bit-identical on any thread count**.
 
-use crate::continent::Preset;
-use crate::landform::LandformGenerator;
-use crate::noise::smoothstep;
-use crate::rng::{derive_seed, splitmix64};
+use super::continent::Preset;
+use super::landform::LandformGenerator;
+use super::noise::smoothstep;
+use super::rng::{derive_seed, splitmix64};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 

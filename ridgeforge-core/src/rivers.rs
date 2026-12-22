@@ -17,10 +17,10 @@
 //!    (never partially punched full of holes); and meander warping is skipped
 //!    inside lakes.
 
-use crate::continent::Preset;
-use crate::landform::LandformGenerator;
-use crate::noise::{smoothstep, Fbm2};
-use crate::rng::derive_seed;
+use super::continent::Preset;
+use super::landform::LandformGenerator;
+use super::noise::{smoothstep, Fbm2};
+use super::rng::derive_seed;
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap, VecDeque};
 use std::sync::{Arc, Mutex};

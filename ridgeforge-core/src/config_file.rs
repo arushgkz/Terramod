@@ -1,6 +1,6 @@
 //! Zero-dependency TOML config file parser, validator, and documented writer.
 
-use crate::continent::{Config, Preset};
+use super::continent::{Config, Preset};
 use std::fmt;
 use std::fs;
 use std::path::Path;

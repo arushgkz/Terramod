@@ -8,12 +8,12 @@
 //! 3. Replaced the single constant-width valley stripe with a 2-tier hierarchical
 //!    branching valley & canyon network with varying width and depth.
 
-use crate::continent::{
+use super::continent::{
     Config, ContinentGenerator, LandClass, Preset, TerrainSample, TerrainType, WORLD_MAX_Y,
     WORLD_MIN_Y,
 };
-use crate::noise::{smooth_max, smooth_min, smooth_terrace, smoothstep, DomainWarp2, Fbm2, Ridged2};
-use crate::rng::derive_seed;
+use super::noise::{smooth_max, smooth_min, smooth_terrace, smoothstep, DomainWarp2, Fbm2, Ridged2};
+use super::rng::derive_seed;
 
 /// Stage 2 landform generator layered cleanly over Stage 1 continents.
 #[derive(Clone, Debug)]

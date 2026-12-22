@@ -4,8 +4,8 @@
 //! breakup noise and a piecewise smoothstep bathymetry/elevation curve.
 //! All evaluation is strictly local to `(x, z)` so chunk borders never seam.
 
-use crate::noise::{smoothstep, DomainWarp2, Fbm2};
-use crate::rng::derive_seed;
+use super::noise::{smoothstep, DomainWarp2, Fbm2};
+use super::rng::derive_seed;
 
 /// Default Minecraft-compatible vertical bounds and sea level.
 pub const WORLD_MIN_Y: i32 = -64;

@@ -3,7 +3,7 @@
 //! Uses C2-continuous quintic interpolation (`6t^5 - 15t^4 + 10t^3`) and
 //! deterministic 2D unit-circle gradients derived from `hash2`.
 
-use crate::rng::{derive_seed, hash2};
+use super::rng::{derive_seed, hash2};
 
 /// Quintic fade curve for smooth, C2-continuous interpolation.
 #[inline]

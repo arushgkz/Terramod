@@ -140,3 +140,44 @@ fn config_file_preset_change_is_read_from_disk() {
     assert!(loaded.structures_enabled);
     assert!((loaded.erosion_strength - 1.45).abs() < 1e-6);
 }
+
+#[test]
+fn vendored_core_matches_canonical_source_with_zero_drift() {
+    use std::path::Path;
+    let core_src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mod_core = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ridgeforge-horizon/src/core");
+    if !mod_core.exists() {
+        return; // Allow standalone crate test runs outside the monorepo.
+    }
+
+    let mut checked = 0usize;
+    for entry in std::fs::read_dir(&core_src).expect("read canonical src dir") {
+        let entry = entry.expect("dir entry");
+        let s = entry.path();
+        if !s.is_file() || s.extension().and_then(|e| e.to_str()) != Some("rs") {
+            continue;
+        }
+        let name = entry.file_name();
+        let target_name = if name == "lib.rs" {
+            std::ffi::OsString::from("mod.rs")
+        } else {
+            name
+        };
+        let d = mod_core.join(&target_name);
+        assert!(
+            d.exists(),
+            "missing synced file: {} (run scripts/sync_vendor.ps1)",
+            d.display()
+        );
+        let sb = std::fs::read(&s).expect("read canonical file");
+        let db = std::fs::read(&d).expect("read synced file");
+        assert_eq!(
+            sb, db,
+            "drift detected between {} and {} (run scripts/sync_vendor.ps1)",
+            s.display(),
+            d.display()
+        );
+        checked += 1;
+    }
+    assert!(checked >= 8, "expected >= 8 synced .rs files verified, got {checked}");
+}

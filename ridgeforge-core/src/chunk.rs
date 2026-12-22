@@ -1,11 +1,11 @@
 //! Chunk heightmaps and deterministic multithreaded region generation (Stages 1–5).
 
-use crate::climate::ClimateGenerator;
-use crate::continent::{LandClass, TerrainType, WORLD_MAX_Y, WORLD_MIN_Y};
-use crate::erosion::ErosionField;
-use crate::landform::LandformGenerator;
-use crate::noise::smoothstep;
-use crate::rivers::RiverNetwork;
+use super::climate::ClimateGenerator;
+use super::continent::{LandClass, TerrainType, WORLD_MAX_Y, WORLD_MIN_Y};
+use super::erosion::ErosionField;
+use super::landform::LandformGenerator;
+use super::noise::smoothstep;
+use super::rivers::RiverNetwork;
 
 pub const CHUNK_SIZE: usize = 16;
 pub const CHUNK_AREA: usize = CHUNK_SIZE * CHUNK_SIZE;
@@ -102,7 +102,7 @@ impl ChunkHeightmap {
 
 /// Generate a single 16×16 chunk deterministically with erosion, rivers, and biomes.
 pub fn generate_chunk(
-    gen: &LandformGenerator,
+    landform: &LandformGenerator,
     erosion: &ErosionField,
     rivers: &RiverNetwork,
     climate: &ClimateGenerator,
@@ -111,14 +111,14 @@ pub fn generate_chunk(
 ) -> ChunkHeightmap {
     let base_x = cx.wrapping_mul(CHUNK_SIZE as i32);
     let base_z = cz.wrapping_mul(CHUNK_SIZE as i32);
-    let sea_i = gen.config().sea_level;
-    let erosion_on = gen.config().erosion_enabled && gen.config().erosion_strength > 0.0;
+    let sea_i = landform.config().sea_level;
+    let erosion_on = landform.config().erosion_enabled && landform.config().erosion_strength > 0.0;
     let quad = if erosion_on {
-        Some(erosion.chunk_tiles(gen, base_x, base_z))
+        Some(erosion.chunk_tiles(landform, base_x, base_z))
     } else {
         None
     };
-    let river_region = rivers.region_for_chunk(gen, base_x, base_z);
+    let river_region = rivers.region_for_chunk(landform, base_x, base_z);
 
     let mut heights = [0i32; CHUNK_AREA];
     let mut continentalness = [0f32; CHUNK_AREA];
@@ -140,7 +140,7 @@ pub fn generate_chunk(
         let row = lz * CHUNK_SIZE;
         for lx in 0..CHUNK_SIZE {
             let wx = base_x.wrapping_add(lx as i32);
-            let mut s = gen.sample(wx, wz);
+            let mut s = landform.sample(wx, wz);
             let delta = if let Some(ref q) = quad {
                 ErosionField::blend_quad(q, wx as f64, wz as f64)
             } else {
@@ -206,7 +206,7 @@ pub fn generate_chunk(
 /// Generate a rectangular grid of chunks using `threads` worker threads.
 #[allow(clippy::too_many_arguments)]
 pub fn generate_region_parallel(
-    gen: &LandformGenerator,
+    landform: &LandformGenerator,
     erosion: &ErosionField,
     rivers: &RiverNetwork,
     climate: &ClimateGenerator,
@@ -225,10 +225,10 @@ pub fn generate_region_parallel(
     let min_z = min_cz.wrapping_mul(CHUNK_SIZE as i32);
     let max_x = min_x.wrapping_add((width_chunks * CHUNK_SIZE) as i32);
     let max_z = min_z.wrapping_add((depth_chunks * CHUNK_SIZE) as i32);
-    rivers.prefetch_region(gen, min_x, min_z, max_x, max_z, threads);
+    rivers.prefetch_region(landform, min_x, min_z, max_x, max_z, threads);
 
-    if gen.config().erosion_enabled && gen.config().erosion_strength > 0.0 {
-        erosion.prefetch_region(gen, min_x, min_z, max_x, max_z, threads);
+    if landform.config().erosion_enabled && landform.config().erosion_strength > 0.0 {
+        erosion.prefetch_region(landform, min_x, min_z, max_x, max_z, threads);
     }
 
     let workers = threads.max(1).min(total);
@@ -237,7 +237,7 @@ pub fn generate_region_parallel(
         for dz in 0..depth_chunks {
             for dx in 0..width_chunks {
                 out.push(generate_chunk(
-                    gen,
+                    landform,
                     erosion,
                     rivers,
                     climate,
@@ -266,7 +266,7 @@ pub fn generate_region_parallel(
                     let dz = idx / width_chunks;
                     let dx = idx % width_chunks;
                     local.push(generate_chunk(
-                        gen,
+                        landform,
                         erosion,
                         rivers,
                         climate,

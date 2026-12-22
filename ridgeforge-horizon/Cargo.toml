@@ -5,10 +5,5 @@ edition = "2024"
 description = "Thin native Horizon adapter wiring ridgeforge-core into the official ChunkGenerator API (no mixins)."
 license = "MIT OR Apache-2.0"
 
-[lib]
-name = "ridgeforge_horizon"
-path = "src/lib.rs"
-
 [dependencies]
-ridgeforge-core = { path = "vendor/ridgeforge-core" }
-horizon-mod-api = { path = "../horizon-src/crates/horizon-mod-api" }
+horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }

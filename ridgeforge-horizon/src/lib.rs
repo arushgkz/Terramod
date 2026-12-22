@@ -8,11 +8,13 @@
 //! 2. `ridgeforge.toml` (working directory)
 //! 3. Safe `Preset::Normal` defaults (`structures_enabled = false`)
 
+pub mod core;
+
+use core::{Config, Preset, TerrainGenerator, CHUNK_SIZE};
 use mod_api::{
     self, BlockKey, ChunkAccess, ChunkBiomes, ChunkGenerator, ChunkPos, Hooks, Registrar,
     RegistrationContext, VanillaStages,
 };
-use ridgeforge_core::{Config, Preset, TerrainGenerator, CHUNK_SIZE};
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::Path;

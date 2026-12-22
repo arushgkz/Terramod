@@ -7,9 +7,9 @@
 //! - Domain-warped moisture/precipitation field boosted near oceans, rivers, and lakes
 //! - Organic boundary warping so biome edges weave smoothly with no straight lines
 
-use crate::continent::{Config, LandClass, Preset, TerrainSample, TerrainType};
-use crate::noise::{smoothstep, DomainWarp2, Fbm2};
-use crate::rng::derive_seed;
+use super::continent::{Config, LandClass, Preset, TerrainSample, TerrainType};
+use super::noise::{smoothstep, DomainWarp2, Fbm2};
+use super::rng::derive_seed;
 
 /// Full climate evaluation for a world column.
 #[derive(Clone, Copy, Debug, PartialEq)]
