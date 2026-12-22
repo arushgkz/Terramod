@@ -1,4 +1,4 @@
-//! Single-threaded vs multithreaded benchmark for Stage 3 (Normal & Extreme presets with erosion).
+//! Single-threaded vs multithreaded benchmark for ALL RidgeForge presets.
 
 use ridgeforge_core::{Preset, TerrainGenerator, CHUNK_AREA};
 use std::time::Instant;
@@ -21,7 +21,7 @@ fn bench_preset(preset: Preset, threads: usize, width: usize, depth: usize) -> f
     let cols_per_sec = total_cols as f64 / elapsed;
     let ms_per_chunk = (elapsed * 1000.0) / total_chunks as f64;
     println!(
-        "{:<7} threads={:<2} | {:>5} chunks ({:>7} cols) | {:>7.2} ms | {:>8.0} chunks/s | {:>5.2} M cols/s | {:>6.4} ms/chunk",
+        "{:<10} threads={:<2} | {:>5} chunks ({:>7} cols) | {:>7.2} ms | {:>7.0} chunks/s | {:>5.2} M cols/s | {:>6.4} ms/chunk",
         preset.as_str(),
         threads,
         total_chunks,
@@ -40,15 +40,15 @@ fn main() {
     let available = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(4);
-    let mut thread_counts = vec![1usize, 2usize, 4usize, available];
+    let mut thread_counts = vec![1usize, available];
     thread_counts.sort_unstable();
     thread_counts.dedup();
 
     println!(
-        "RidgeForge Stage 3 benchmark (region {}x{} chunks, host threads={})",
+        "RidgeForge Stage 6 benchmark (region {}x{} chunks, host threads={})",
         width, depth, available
     );
-    for preset in [Preset::Normal, Preset::Extreme] {
+    for preset in Preset::ALL {
         let mut t1 = 0.0_f64;
         let mut best_t = f64::MAX;
         for &threads in &thread_counts {
@@ -62,6 +62,10 @@ fn main() {
                 }
             }
         }
-        println!("  {} best speedup vs 1 thread: {:.2}x", preset.as_str(), t1 / best_t);
+        println!(
+            "  {} speedup vs 1 thread: {:.2}x",
+            preset.as_str(),
+            t1 / best_t
+        );
     }
 }

@@ -200,8 +200,9 @@ impl LandformGenerator {
         };
 
         let ridge_intensity = (belt_ribbon * (0.46 + 0.54 * ridged) * mask_inland * drama_scale).clamp(0.0, 1.0);
-        let mtn_amp = if extreme { 196.0 } else { 148.0 };
-        let foothill_amp = if extreme { 30.0 } else { 24.0 };
+        let m_scale = self.continent.config().mountain_scale;
+        let mtn_amp = (if extreme { 196.0 } else { 148.0 }) * m_scale;
+        let foothill_amp = (if extreme { 30.0 } else { 24.0 }) * m_scale;
         let mountain_lift = (foothill_skirt * foothill_amp * (0.35 + 0.65 * ridged)
             + belt_ribbon * mtn_amp * knife_edge)
             * mask_inland
@@ -209,7 +210,12 @@ impl LandformGenerator {
 
         // 2) Broad flat-topped plateaus / mesas placed away from the sharpest peaks.
         let plat_raw = self.plateau_mask.sample(xf, zf);
-        let plat_mask = smoothstep(0.10, 0.36, plat_raw)
+        let plat_thresh = if self.continent.config().preset == Preset::Fantasy {
+            0.02
+        } else {
+            0.10
+        };
+        let plat_mask = smoothstep(plat_thresh, plat_thresh + 0.26, plat_raw)
             * (1.0 - smoothstep(0.28, 0.62, belt_ribbon))
             * deep_inland
             * drama_scale;
@@ -220,7 +226,13 @@ impl LandformGenerator {
             plat_steps,
             plat_sharp,
         );
-        let plateau_lift = plat_mask * if extreme { 34.0 + plat_base * 48.0 } else { 26.0 + plat_base * 34.0 };
+        let plateau_lift = plat_mask
+            * (if extreme {
+                34.0 + plat_base * 48.0
+            } else {
+                26.0 + plat_base * 34.0
+            })
+            * m_scale;
 
         // 3) Rolling hills across transitional lowlands and foothills.
         let hill_env = smoothstep(-0.18, 0.35, self.hills_mask.sample(xf, zf));

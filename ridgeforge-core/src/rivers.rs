@@ -129,6 +129,8 @@ pub struct RiverRegion {
     downstream: Vec<u32>,
     flow: Vec<f32>,
     is_lake_node: Vec<bool>,
+    /// Smooth 1-pass blurred lake field `[0.0, 1.0]` for organic curved shorelines.
+    lake_field: Vec<f32>,
     #[allow(dead_code)]
     is_waterfall_node: Vec<bool>,
     cell_buckets: Vec<Vec<u32>>,
@@ -327,11 +329,32 @@ impl RiverRegion {
             }
         }
 
-        // 4) Build smoothed, curved river sub-segments (weighted Chaikin + quadratic arc).
-        //    Skip drawing river strokes across the interior of lakes or as parallel
-        //    diagonal fingers right inside high-altitude alpine bowls.
+        // 3d) Gentle 1-pass blur of the lake mask so bilinear shorelines curve
+        //     organically without staircase corners or straight diagonal facets.
+        let mut lake_field = vec![0.0_f32; n];
+        for gz in 0..HYDRO_DIM {
+            let z0 = gz.saturating_sub(1);
+            let z1 = (gz + 1).min(HYDRO_DIM - 1);
+            for gx in 0..HYDRO_DIM {
+                let x0 = gx.saturating_sub(1);
+                let x1 = (gx + 1).min(HYDRO_DIM - 1);
+                let idx = gz * HYDRO_DIM + gx;
+                let c = if is_lake_node[idx] { 6.0_f32 } else { 0.0 };
+                let s = (if is_lake_node[gz * HYDRO_DIM + x0] { 1.0 } else { 0.0 })
+                    + (if is_lake_node[gz * HYDRO_DIM + x1] { 1.0 } else { 0.0 })
+                    + (if is_lake_node[z0 * HYDRO_DIM + gx] { 1.0 } else { 0.0 })
+                    + (if is_lake_node[z1 * HYDRO_DIM + gx] { 1.0 } else { 0.0 });
+                lake_field[idx] = (c + s) * 0.10;
+            }
+        }
+
+        // 4) Build smoothed, curved river sub-segments (4-segment quadratic Bezier).
+        //    Prune lonely single-node headwater stubs (only emit when node has an
+        //    incoming tributary OR flows into a real downstream river/lake/ocean
+        //    with at least `2` downstream river steps).
         let mut is_waterfall_node = vec![false; n];
         let mut incoming_sum = vec![(0.0_f32, 0.0_f32, 0.0_f32, 0.0_f32); n];
+        let mut incoming_count = vec![0_u16; n];
 
         for idx in 0..n {
             let ds = downstream[idx];
@@ -349,10 +372,13 @@ impl RiverRegion {
             d.1 += z * w;
             d.2 += y * w;
             d.3 += w;
+            incoming_count[ds as usize] = incoming_count[ds as usize].saturating_add(1);
         }
 
         let mut cell_buckets: Vec<Vec<u32>> = vec![Vec::new(); n];
         let mut edges = Vec::new();
+        let seed = landform.config().seed;
+        let curve_noise = Fbm2::new(derive_seed(seed, 0x4199), 2, 1.0 / 160.0, 2.0, 0.5);
 
         let node_pos = |idx: usize| -> (f32, f32, f32) {
             let gx = idx % HYDRO_DIM;
@@ -378,25 +404,41 @@ impl RiverRegion {
             if is_lake_node[idx] && is_lake_node[ds_idx] {
                 continue;
             }
+            // Prune lonely short 1-segment stubs that have no upstream river and
+            // dump immediately into a lake/ocean.
+            let ds_is_terminal = raw_elev[ds_idx] <= sea || is_lake_node[ds_idx];
+            if incoming_count[idx] == 0 && ds_is_terminal {
+                continue;
+            }
 
-            // Pin curve endpoints to the EXACT shared nodes `(px, pz)` and `(dx, dz)`
-            // so adjacent river edges and multi-tributary confluences ALWAYS meet
-            // bit-for-bit with ZERO gaps (even on steep bends and waterfalls).
+            // Pin endpoints to exact shared nodes `(px, pz)` and `(dx, dz)`.
             let (px, pz, py) = node_pos(idx);
             let (dx, dz, dy_raw) = node_pos(ds_idx);
             let dy = dy_raw.min(py);
 
-            // Offset ONLY the interior midpoint using upstream tangent for smooth curves.
+            // Smooth perpendicular Bezier control offset driven by continuous noise
+            // so rivers sweep organically instead of rigid 45°/90° lines.
+            let seg_dx = dx - px;
+            let seg_dz = dz - pz;
+            let seg_len = (seg_dx * seg_dx + seg_dz * seg_dz).sqrt().max(1.0);
+            let perp_x = -seg_dz / seg_len;
+            let perp_z = seg_dx / seg_len;
+            let bend = curve_noise.sample(
+                0.5 * (px + dx) as f64,
+                0.5 * (pz + dz) as f64,
+            ) as f32
+                * 7.5;
+
             let inc = incoming_sum[idx];
-            let (cx, cz) = if inc.3 > 0.0 {
+            let (tx, tz) = if inc.3 > 0.0 {
                 let ax = inc.0 / inc.3;
                 let az = inc.1 / inc.3;
-                let tx = (dx - ax) * 0.14;
-                let tz = (dz - az) * 0.14;
-                (0.5 * (px + dx) - tx * 0.35, 0.5 * (pz + dz) - tz * 0.35)
+                ((dx - ax) * 0.12, (dz - az) * 0.12)
             } else {
-                (0.5 * (px + dx), 0.5 * (pz + dz))
+                (0.0, 0.0)
             };
+            let cx = 0.5 * (px + dx) - tx * 0.30 + perp_x * bend;
+            let cz = 0.5 * (pz + dz) - tz * 0.30 + perp_z * bend;
             let cy = 0.5 * (py + dy);
 
             let drop = py - dy;
@@ -409,7 +451,16 @@ impl RiverRegion {
             let width =
                 (3.8 + flow_ratio.sqrt() * 1.45).clamp(3.8, if extreme { 18.0 } else { 22.0 });
 
-            let segs = [(px, pz, py, cx, cz, cy), (cx, cz, cy, dx, dz, dy)];
+            // 4-segment quadratic Bezier subdivision between exact shared nodes.
+            let pts: [(f32, f32, f32); 5] = [0.0_f32, 0.25, 0.5, 0.75, 1.0].map(|t| {
+                let u = 1.0 - t;
+                (
+                    u * u * px + 2.0 * u * t * cx + t * t * dx,
+                    u * u * pz + 2.0 * u * t * cz + t * t * dz,
+                    u * u * py + 2.0 * u * t * cy + t * t * dy,
+                )
+            });
+
             let gx0 = idx % HYDRO_DIM;
             let gz0 = idx / HYDRO_DIM;
             let gx1 = ds_idx % HYDRO_DIM;
@@ -417,7 +468,9 @@ impl RiverRegion {
             let b_idx0 = gz0 * HYDRO_DIM + gx0;
             let b_idx1 = gz1 * HYDRO_DIM + gx1;
 
-            for (x0, z0, y0, x1, z1, y1) in segs {
+            for w_pair in pts.windows(2) {
+                let (x0, z0, y0) = w_pair[0];
+                let (x1, z1, y1) = w_pair[1];
                 let e_idx = edges.len() as u32;
                 edges.push(RiverEdge {
                     x0,
@@ -437,7 +490,6 @@ impl RiverRegion {
             }
         }
 
-        let seed = landform.config().seed;
         Self {
             rx,
             rz,
@@ -450,12 +502,13 @@ impl RiverRegion {
             downstream,
             flow,
             is_lake_node,
+            lake_field,
             is_waterfall_node,
             cell_buckets,
             edges,
             river_threshold,
-            meander_x: Fbm2::new(derive_seed(seed, 0x4101), 2, 1.0 / 135.0, 2.04, 0.5),
-            meander_z: Fbm2::new(derive_seed(seed, 0x4102), 2, 1.0 / 135.0, 2.04, 0.5),
+            meander_x: Fbm2::new(derive_seed(seed, 0x4101), 2, 1.0 / 145.0, 2.04, 0.5),
+            meander_z: Fbm2::new(derive_seed(seed, 0x4102), 2, 1.0 / 145.0, 2.04, 0.5),
         }
     }
 
@@ -527,17 +580,17 @@ impl RiverRegion {
         let i01 = i00 + HYDRO_DIM;
         let i11 = i01 + 1;
 
-        let l00 = if self.is_lake_node[i00] { 1.0_f32 } else { 0.0 };
-        let l10 = if self.is_lake_node[i10] { 1.0_f32 } else { 0.0 };
-        let l01 = if self.is_lake_node[i01] { 1.0_f32 } else { 0.0 };
-        let l11 = if self.is_lake_node[i11] { 1.0_f32 } else { 0.0 };
+        let l00 = self.lake_field[i00];
+        let l10 = self.lake_field[i10];
+        let l01 = self.lake_field[i01];
+        let l11 = self.lake_field[i11];
         let lake_blend = (l00 * (1.0 - lu) + l10 * lu) * (1.0 - lv)
             + (l01 * (1.0 - lu) + l11 * lu) * lv;
 
-        // Only treat a cell as lake water when it belongs cleanly to the solved lake
-        // mask AND is inside the basin (`terrain_h <= surf + 2.5`), carving the bed
-        // strictly below `surf` so post-erosion bumps never punch holes or puddles.
-        if lake_blend >= 0.50 {
+        // Only treat a cell as lake water when it belongs cleanly to the smoothed
+        // lake field, carving the bed strictly below `surf` so post-erosion bumps
+        // never punch holes or puddles.
+        if lake_blend >= 0.48 {
             let surf = (self.filled_elev[i00] * (1.0 - lu) + self.filled_elev[i10] * lu)
                 * (1.0 - lv)
                 + (self.filled_elev[i01] * (1.0 - lu) + self.filled_elev[i11] * lu) * lv;

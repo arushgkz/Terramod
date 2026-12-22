@@ -81,27 +81,52 @@ impl TerrainType {
     }
 }
 
-/// Terrain generation preset controlling landform intensity and erosion strength.
+/// Terrain generation preset controlling continents, landforms, and erosion.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Preset {
     Normal,
+    Realistic,
+    Fantasy,
+    Islands,
     Extreme,
 }
 
 impl Preset {
+    pub const ALL: [Preset; 5] = [
+        Preset::Normal,
+        Preset::Realistic,
+        Preset::Fantasy,
+        Preset::Islands,
+        Preset::Extreme,
+    ];
+
     pub fn as_str(self) -> &'static str {
         match self {
             Preset::Normal => "normal",
+            Preset::Realistic => "realistic",
+            Preset::Fantasy => "fantasy",
+            Preset::Islands => "islands",
             Preset::Extreme => "extreme",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "normal" => Some(Preset::Normal),
+            "realistic" => Some(Preset::Realistic),
+            "fantasy" => Some(Preset::Fantasy),
+            "islands" => Some(Preset::Islands),
+            "extreme" => Some(Preset::Extreme),
+            _ => None,
         }
     }
 }
 
-/// Configuration for Stage 1–3 terrain generation.
+/// Configuration for Stages 1–6 terrain generation.
 #[derive(Clone, Debug)]
 pub struct Config {
     pub seed: u64,
-    /// Landform & erosion preset (`Normal` or `Extreme`).
+    /// Landform & erosion preset (`Normal` is the default).
     pub preset: Preset,
     /// Approximate width (in blocks) of primary continental masses.
     pub continent_scale: f64,
@@ -118,6 +143,8 @@ pub struct Config {
     pub erosion_enabled: bool,
     /// Multiplier for erosion strength (`1.0` default).
     pub erosion_strength: f64,
+    /// Multiplier for mountain & plateau vertical relief (`1.0` default).
+    pub mountain_scale: f64,
 }
 
 impl Default for Config {
@@ -132,6 +159,7 @@ impl Default for Config {
             sea_level: SEA_LEVEL,
             erosion_enabled: true,
             erosion_strength: 1.0,
+            mountain_scale: 1.0,
         }
     }
 }
@@ -149,13 +177,56 @@ impl Config {
             Preset::Normal => Self {
                 seed,
                 preset,
+                continent_scale: 1850.0,
+                ocean_ratio: 0.55,
+                warp_strength: 380.0,
+                coast_detail: 0.14,
                 erosion_strength: 1.0,
+                mountain_scale: 1.0,
+                ..Self::default()
+            },
+            Preset::Realistic => Self {
+                seed,
+                preset,
+                continent_scale: 2450.0,
+                ocean_ratio: 0.60,
+                warp_strength: 460.0,
+                coast_detail: 0.11,
+                erosion_strength: 0.90,
+                mountain_scale: 0.88,
+                ..Self::default()
+            },
+            Preset::Fantasy => Self {
+                seed,
+                preset,
+                continent_scale: 1550.0,
+                ocean_ratio: 0.46,
+                warp_strength: 520.0,
+                coast_detail: 0.18,
+                erosion_strength: 1.15,
+                mountain_scale: 1.24,
+                ..Self::default()
+            },
+            Preset::Islands => Self {
+                seed,
+                preset,
+                continent_scale: 1120.0,
+                ocean_ratio: 0.78,
+                warp_strength: 310.0,
+                coast_detail: 0.22,
+                erosion_strength: 0.85,
+                mountain_scale: 0.92,
                 ..Self::default()
             },
             Preset::Extreme => Self {
                 seed,
                 preset,
+                continent_scale: 1850.0,
+                ocean_ratio: 0.55,
+                warp_strength: 380.0,
+                coast_detail: 0.14,
                 erosion_strength: 1.45,
+                mountain_scale: 1.0,
                 ..Self::default()
             },
         }

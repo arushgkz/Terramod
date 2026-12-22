@@ -1,0 +1,32 @@
+# RidgeForge terrain generation configuration
+# Valid presets: "normal" (default), "realistic", "fantasy", "islands", "extreme"
+
+# Deterministic world seed (unsigned 64-bit integer)
+seed = 1337
+
+# Preset profile; setting keys below overrides the preset's defaults
+preset = "normal"
+
+# Approximate width (in blocks) of primary continental masses [200..16000]
+continent_scale = 1850.0
+
+# Target ocean fraction strictly between 0.05 and 0.95 (0.55 ≈ 55% ocean / 45% land)
+ocean_ratio = 0.550
+
+# Domain-warp displacement (in blocks) shaping peninsulas and bays [0..2000]
+warp_strength = 380.0
+
+# Fine shoreline breakup noise near sea level [0.0..0.6]
+coast_detail = 0.140
+
+# Sea level block elevation [-32..160]
+sea_level = 63
+
+# Enable Stage 3 hydraulic + thermal erosion
+erosion_enabled = true
+
+# Erosion strength multiplier [0.0..2.5]
+erosion_strength = 1.00
+
+# Vertical relief multiplier for mountains and plateaus [0.25..2.0]
+mountain_scale = 1.00

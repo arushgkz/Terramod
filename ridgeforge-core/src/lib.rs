@@ -7,6 +7,7 @@
 
 pub mod chunk;
 pub mod climate;
+pub mod config_file;
 pub mod continent;
 pub mod erosion;
 pub mod landform;
@@ -19,6 +20,7 @@ pub use chunk::{
     generate_chunk, generate_region_parallel, ChunkHeightmap, ChunkPos, CHUNK_AREA, CHUNK_SIZE,
 };
 pub use climate::{ClimateGenerator, ClimateSample};
+pub use config_file::ConfigError;
 pub use continent::{
     Config, ContinentGenerator, LandClass, Preset, TerrainSample, TerrainType, SEA_LEVEL,
     WORLD_MAX_Y, WORLD_MIN_Y,
