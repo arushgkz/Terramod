@@ -706,12 +706,54 @@ impl RiverRegion {
     }
 }
 
-/// Thread-safe cache of infinite tiled watershed regions with exact canonical
-/// border ownership so adjacent regions produce **identical** water & height
-/// along every shared edge in **any** generation order.
+/// Maximum number of watershed regions retained in memory (`16 * ~1.72 MB ≈ 27.5 MB`).
+pub const MAX_RIVER_CACHE_REGIONS: usize = 16;
+
+/// Thread-safe bounded LRU cache of infinite tiled watershed regions with exact
+/// canonical border ownership so adjacent regions produce **identical** water &
+/// height along every shared edge in **any** generation order.
 #[derive(Debug)]
 pub struct RiverNetwork {
-    regions: Mutex<HashMap<(i32, i32), Arc<RiverRegion>>>,
+    regions: Mutex<RiverCacheInner>,
+}
+
+#[derive(Debug)]
+struct RiverCacheInner {
+    map: HashMap<(i32, i32), (u64, Arc<RiverRegion>)>,
+    clock: u64,
+    max_entries: usize,
+}
+
+impl RiverCacheInner {
+    fn new(max_entries: usize) -> Self {
+        Self {
+            map: HashMap::new(),
+            clock: 0,
+            max_entries: max_entries.max(4),
+        }
+    }
+
+    fn get(&mut self, key: &(i32, i32)) -> Option<Arc<RiverRegion>> {
+        if let Some((stamp, region)) = self.map.get_mut(key) {
+            self.clock = self.clock.wrapping_add(1);
+            *stamp = self.clock;
+            return Some(Arc::clone(region));
+        }
+        None
+    }
+
+    fn insert(&mut self, key: (i32, i32), region: Arc<RiverRegion>) {
+        self.clock = self.clock.wrapping_add(1);
+        let stamp = self.clock;
+        self.map.insert(key, (stamp, region));
+        while self.map.len() > self.max_entries {
+            if let Some((&oldest_key, _)) = self.map.iter().min_by_key(|(_, (s, _))| *s) {
+                self.map.remove(&oldest_key);
+            } else {
+                break;
+            }
+        }
+    }
 }
 
 impl Default for RiverNetwork {
@@ -728,13 +770,25 @@ impl Clone for RiverNetwork {
 
 impl RiverNetwork {
     pub fn new() -> Self {
+        Self::with_capacity(MAX_RIVER_CACHE_REGIONS)
+    }
+
+    pub fn with_capacity(max_entries: usize) -> Self {
         Self {
-            regions: Mutex::new(HashMap::new()),
+            regions: Mutex::new(RiverCacheInner::new(max_entries)),
         }
     }
 
+    pub fn cached_len(&self) -> usize {
+        self.regions.lock().unwrap().map.len()
+    }
+
+    pub fn clear_cache(&self) {
+        self.regions.lock().unwrap().map.clear();
+    }
+
     pub fn get_region(&self, landform: &LandformGenerator, rx: i32, rz: i32) -> Arc<RiverRegion> {
-        if let Some(r) = self.regions.lock().unwrap().get(&(rx, rz)).cloned() {
+        if let Some(r) = self.regions.lock().unwrap().get(&(rx, rz)) {
             return r;
         }
         let r = Arc::new(RiverRegion::build(landform, rx, rz));
@@ -778,7 +832,7 @@ impl RiverNetwork {
             let mut list = Vec::new();
             for rz in rz0..=rz1 {
                 for rx in rx0..=rx1 {
-                    if !guard.contains_key(&(rx, rz)) {
+                    if !guard.map.contains_key(&(rx, rz)) {
                         list.push((rx, rz));
                     }
                 }
@@ -814,7 +868,9 @@ impl RiverNetwork {
         }
         let mut guard = self.regions.lock().unwrap();
         for (k, v) in built {
-            guard.entry(k).or_insert(v);
+            if !guard.map.contains_key(&k) {
+                guard.insert(k, v);
+            }
         }
     }
 

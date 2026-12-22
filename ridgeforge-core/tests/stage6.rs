@@ -79,3 +79,51 @@ fn all_five_presets_are_distinct_and_deterministic() {
         "expected Islands ({islands_ocean:.2}) to have much more ocean than Fantasy ({fantasy_ocean:.2})"
     );
 }
+
+#[test]
+fn bounded_cache_eviction_and_regeneration_gives_identical_chunks() {
+    let gen = TerrainGenerator::preset(Preset::Extreme, 1337);
+    let before = gen.generate_chunk(-5, 7);
+
+    // Fill well past MAX_EROSION_CACHE_TILES (256) and verify cap holds.
+    for tz in 0..20 {
+        for tx in 0..16 {
+            let _ = gen.erosion().get_tile(gen.landform(), tx, tz);
+        }
+    }
+    assert!(
+        gen.erosion().cached_len() <= ridgeforge_core::MAX_EROSION_CACHE_TILES,
+        "erosion cache exceeded cap: {}",
+        gen.erosion().cached_len()
+    );
+
+    // Fill past MAX_RIVER_CACHE_REGIONS (16) and verify cap holds.
+    for rz in 0..5 {
+        for rx in 0..5 {
+            let _ = gen.rivers().get_region(gen.landform(), rx, rz);
+        }
+    }
+    assert!(
+        gen.rivers().cached_len() <= ridgeforge_core::MAX_RIVER_CACHE_REGIONS,
+        "river cache exceeded cap: {}",
+        gen.rivers().cached_len()
+    );
+
+    // Force complete eviction and regenerate the exact same chunk.
+    gen.erosion().clear_cache();
+    gen.rivers().clear_cache();
+    assert_eq!(gen.erosion().cached_len(), 0);
+    assert_eq!(gen.rivers().cached_len(), 0);
+
+    let after = gen.generate_chunk(-5, 7);
+    assert_eq!(before, after, "evicting & regenerating chunk (-5,7) changed terrain!");
+}
+
+#[test]
+fn structures_enabled_defaults_false_and_parses_in_toml() {
+    let cfg = Config::default();
+    assert!(!cfg.structures_enabled);
+    let parsed = Config::from_toml("preset = \"islands\"\nstructures_enabled = true\n").unwrap();
+    assert_eq!(parsed.preset, Preset::Islands);
+    assert!(parsed.structures_enabled);
+}

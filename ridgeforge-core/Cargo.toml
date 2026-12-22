@@ -16,3 +16,7 @@ path = "src/bin/render_maps.rs"
 [[bin]]
 name = "bench"
 path = "src/bin/bench.rs"
+
+[[bin]]
+name = "probe_startup"
+path = "src/bin/probe_startup.rs"

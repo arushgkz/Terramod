@@ -25,11 +25,11 @@ pub use continent::{
     Config, ContinentGenerator, LandClass, Preset, TerrainSample, TerrainType, SEA_LEVEL,
     WORLD_MAX_Y, WORLD_MIN_Y,
 };
-pub use erosion::ErosionField;
+pub use erosion::{ErosionField, MAX_EROSION_CACHE_TILES};
 pub use landform::LandformGenerator;
 pub use rivers::{
     RiverEdge, RiverNetwork, RiverRegion, RiverSample, RiverTerminus, BORDER_SEAM_BAND, FULL_SPAN,
-    HYDRO_DIM, HYDRO_STEP, REGION_APRON, REGION_SPAN,
+    HYDRO_DIM, HYDRO_STEP, MAX_RIVER_CACHE_REGIONS, REGION_APRON, REGION_SPAN,
 };
 
 /// Top-level generator handle hosting Stages 1–6 over time.

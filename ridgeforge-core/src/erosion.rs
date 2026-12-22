@@ -291,10 +291,52 @@ impl ErosionTile {
     }
 }
 
-/// Thread-safe, deterministic cache of overlapping erosion tiles.
+/// Maximum number of erosion tiles retained in memory (`256 * ~16.5 KB ≈ 4.2 MB`).
+pub const MAX_EROSION_CACHE_TILES: usize = 256;
+
+/// Thread-safe, deterministic bounded LRU cache of overlapping erosion tiles.
 #[derive(Debug)]
 pub struct ErosionField {
-    cache: Mutex<HashMap<(i32, i32), Arc<ErosionTile>>>,
+    cache: Mutex<ErosionCacheInner>,
+}
+
+#[derive(Debug)]
+struct ErosionCacheInner {
+    map: HashMap<(i32, i32), (u64, Arc<ErosionTile>)>,
+    clock: u64,
+    max_entries: usize,
+}
+
+impl ErosionCacheInner {
+    fn new(max_entries: usize) -> Self {
+        Self {
+            map: HashMap::new(),
+            clock: 0,
+            max_entries: max_entries.max(4),
+        }
+    }
+
+    fn get(&mut self, key: &(i32, i32)) -> Option<Arc<ErosionTile>> {
+        if let Some((stamp, tile)) = self.map.get_mut(key) {
+            self.clock = self.clock.wrapping_add(1);
+            *stamp = self.clock;
+            return Some(Arc::clone(tile));
+        }
+        None
+    }
+
+    fn insert(&mut self, key: (i32, i32), tile: Arc<ErosionTile>) {
+        self.clock = self.clock.wrapping_add(1);
+        let stamp = self.clock;
+        self.map.insert(key, (stamp, tile));
+        while self.map.len() > self.max_entries {
+            if let Some((&oldest_key, _)) = self.map.iter().min_by_key(|(_, (s, _))| *s) {
+                self.map.remove(&oldest_key);
+            } else {
+                break;
+            }
+        }
+    }
 }
 
 impl Default for ErosionField {
@@ -311,13 +353,25 @@ impl Clone for ErosionField {
 
 impl ErosionField {
     pub fn new() -> Self {
+        Self::with_capacity(MAX_EROSION_CACHE_TILES)
+    }
+
+    pub fn with_capacity(max_entries: usize) -> Self {
         Self {
-            cache: Mutex::new(HashMap::new()),
+            cache: Mutex::new(ErosionCacheInner::new(max_entries)),
         }
     }
 
+    pub fn cached_len(&self) -> usize {
+        self.cache.lock().unwrap().map.len()
+    }
+
+    pub fn clear_cache(&self) {
+        self.cache.lock().unwrap().map.clear();
+    }
+
     pub fn get_tile(&self, landform: &LandformGenerator, tx: i32, tz: i32) -> Arc<ErosionTile> {
-        if let Some(tile) = self.cache.lock().unwrap().get(&(tx, tz)).cloned() {
+        if let Some(tile) = self.cache.lock().unwrap().get(&(tx, tz)) {
             return tile;
         }
         let tile = Arc::new(ErosionTile::compute(landform, tx, tz));
@@ -345,7 +399,7 @@ impl ErosionField {
             let mut list = Vec::new();
             for tz in tz0..=tz1 {
                 for tx in tx0..=tx1 {
-                    if !guard.contains_key(&(tx, tz)) {
+                    if !guard.map.contains_key(&(tx, tz)) {
                         list.push((tx, tz));
                     }
                 }
@@ -385,7 +439,9 @@ impl ErosionField {
 
         let mut guard = self.cache.lock().unwrap();
         for (key, tile) in computed {
-            guard.entry(key).or_insert(tile);
+            if !guard.map.contains_key(&key) {
+                guard.insert(key, tile);
+            }
         }
     }
 
@@ -405,12 +461,12 @@ impl ErosionField {
         let v = smoothstep(0.0, 1.0, (wz / s) - tz as f64);
 
         let (t00, t10, t01, t11) = {
-            let guard = self.cache.lock().unwrap();
+            let mut guard = self.cache.lock().unwrap();
             (
-                guard.get(&(tx, tz)).cloned(),
-                guard.get(&(tx + 1, tz)).cloned(),
-                guard.get(&(tx, tz + 1)).cloned(),
-                guard.get(&(tx + 1, tz + 1)).cloned(),
+                guard.get(&(tx, tz)),
+                guard.get(&(tx + 1, tz)),
+                guard.get(&(tx, tz + 1)),
+                guard.get(&(tx + 1, tz + 1)),
             )
         };
         let t00 = t00.unwrap_or_else(|| self.get_tile(landform, tx, tz));

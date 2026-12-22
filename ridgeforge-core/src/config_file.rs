@@ -129,6 +129,10 @@ erosion_strength = {erosion_strength:.2}
 
 # Vertical relief multiplier for mountains and plateaus [0.25..2.0]
 mountain_scale = {mountain_scale:.2}
+
+# Enable vanilla structures in Horizon (default false: Horizon currently places
+# structure starts using vanilla noise_settings heights rather than RidgeForge's)
+structures_enabled = {structures_enabled}
 ",
             seed = self.seed,
             preset = self.preset.as_str(),
@@ -140,6 +144,7 @@ mountain_scale = {mountain_scale:.2}
             erosion_enabled = self.erosion_enabled,
             erosion_strength = self.erosion_strength,
             mountain_scale = self.mountain_scale,
+            structures_enabled = self.structures_enabled,
         )
     }
 
@@ -234,6 +239,12 @@ mountain_scale = {mountain_scale:.2}
                     cfg.mountain_scale = v.parse::<f64>().map_err(|_| ConfigError {
                         line: Some(line_no),
                         message: format!("invalid float for mountain_scale: '{v}'"),
+                    })?;
+                }
+                "structures_enabled" => {
+                    cfg.structures_enabled = v.parse::<bool>().map_err(|_| ConfigError {
+                        line: Some(line_no),
+                        message: format!("invalid boolean for structures_enabled: '{v}'"),
                     })?;
                 }
                 other => {

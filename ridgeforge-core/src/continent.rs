@@ -145,6 +145,9 @@ pub struct Config {
     pub erosion_strength: f64,
     /// Multiplier for mountain & plateau vertical relief (`1.0` default).
     pub mountain_scale: f64,
+    /// Enable vanilla structure generation in Horizon (`false` by default because
+    /// Horizon places structure starts at vanilla noise heights rather than custom terrain).
+    pub structures_enabled: bool,
 }
 
 impl Default for Config {
@@ -160,6 +163,7 @@ impl Default for Config {
             erosion_enabled: true,
             erosion_strength: 1.0,
             mountain_scale: 1.0,
+            structures_enabled: false,
         }
     }
 }
