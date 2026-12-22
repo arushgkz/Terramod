@@ -10,5 +10,5 @@ name = "ridgeforge_horizon"
 path = "src/lib.rs"
 
 [dependencies]
-ridgeforge-core = { path = "../ridgeforge-core" }
+ridgeforge-core = { path = "vendor/ridgeforge-core" }
 horizon-mod-api = { path = "../horizon-src/crates/horizon-mod-api" }
