@@ -1,0 +1,5 @@
+/target/
+/ridgeforge-core/target/
+/ridgeforge-core/maps/
+*.exe
+*.pdb
