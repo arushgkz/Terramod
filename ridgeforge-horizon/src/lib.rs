@@ -63,19 +63,19 @@ impl RidgeForgeGenerator {
         g
     }
 
-    /// Returns `true` if `chunk` contains any elevated river or lake (`y > sea_level`).
+    /// Returns `true` if `chunk` contains any elevated river or lake (`y > sea_level - 1`).
     /// Used by `stages_at` to disable vanilla carvers for those chunks so caves never
     /// open holes beneath elevated riverbeds or alpine lakes.
     pub fn chunk_has_elevated_water(&self, seed: i64, pos: ChunkPos) -> bool {
         let rf = self.generator_for_seed(seed);
-        let sea = rf.config().sea_level;
+        let ocean_top = rf.config().sea_level - 1;
         let base_x = pos.x * CHUNK_SIZE as i32;
         let base_z = pos.z * CHUNK_SIZE as i32;
-        // Sample on a 4-block grid across the chunk (fast & catches every river/lake).
-        for lz in (0..CHUNK_SIZE as i32).step_by(4) {
-            for lx in (0..CHUNK_SIZE as i32).step_by(4) {
+        // Sample on a 2-block grid across the chunk so narrow mountain streams never miss.
+        for lz in (0..CHUNK_SIZE as i32).step_by(2) {
+            for lx in (0..CHUNK_SIZE as i32).step_by(2) {
                 let s = rf.sample(base_x + lx, base_z + lz);
-                if (s.is_river || s.is_lake) && s.water_surface.unwrap_or(sea) > sea {
+                if (s.is_river || s.is_lake) && s.water_surface.unwrap_or(ocean_top) > ocean_top {
                     return true;
                 }
             }
@@ -124,10 +124,12 @@ impl ChunkGenerator for RidgeForgeGenerator {
                     chunk.set_block([wx, y, wz], state);
                 }
 
+                // Horizon/vanilla `sea_level = 63` fills ocean water at `y < sea_level` (`<= 62`).
+                let ocean_top = sea - 1;
                 let water_top = if hm.is_river[idx] || hm.is_lake[idx] {
-                    hm.water_surface[idx].max(sea)
+                    hm.water_surface[idx].max(ocean_top)
                 } else {
-                    sea
+                    ocean_top
                 };
                 if top_h < water_top {
                     let w_max = water_top.min(max_y);

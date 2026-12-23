@@ -201,8 +201,10 @@ impl LandformGenerator {
 
         let ridge_intensity = (belt_ribbon * (0.46 + 0.54 * ridged) * mask_inland * drama_scale).clamp(0.0, 1.0);
         let m_scale = self.continent.config().mountain_scale;
-        let mtn_amp = (if extreme { 196.0 } else { 148.0 }) * m_scale;
-        let foothill_amp = (if extreme { 30.0 } else { 24.0 }) * m_scale;
+        // Uttarakhand-inspired proportions: towering Himalayan ranges soaring above
+        // lush meadows and sweeping valleys even in the default Normal preset.
+        let mtn_amp = (if extreme { 208.0 } else { 174.0 }) * m_scale;
+        let foothill_amp = (if extreme { 34.0 } else { 28.0 }) * m_scale;
         let mountain_lift = (foothill_skirt * foothill_amp * (0.35 + 0.65 * ridged)
             + belt_ribbon * mtn_amp * knife_edge)
             * mask_inland
@@ -250,32 +252,33 @@ impl LandformGenerator {
         let w_mod = self.valley_width_noise.sample(xf, zf) * 0.5 + 0.5;
         let d_mod = self.valley_depth_noise.sample(xf, zf) * 0.5 + 0.5;
 
-        // Trunk width varies organically from narrow gorges (~0.032) to broad floodplains (~0.135).
+        // Trunk width varies organically from narrow gorges (~0.032) to broad scenic
+        // Uttarakhand-style meadow valleys (~0.155).
         let trunk_width = if extreme {
-            0.028 + w_mod * 0.088
+            0.032 + w_mod * 0.098
         } else {
-            0.042 + w_mod * 0.095
+            0.052 + w_mod * 0.105
         };
         let trunk_mask = 1.0 - smoothstep(0.0, trunk_width, trunk_raw);
 
         // Tributary valleys branch obliquely off trunk corridors and climb into hills/ranges.
         let (tx, tz) = self.trib_warp.warp(xf * 0.85 + zf * 0.52, -xf * 0.52 + zf * 0.85);
         let trib_raw = self.trib_noise.sample(tx, tz).abs();
-        let trib_width = 0.022 + w_mod * 0.052;
+        let trib_width = 0.026 + w_mod * 0.058;
         // Fade tributaries in near trunk drainage basins and upland slopes.
-        let trib_reach = (1.0 - smoothstep(0.0, 0.34, trunk_raw)) * 0.85 + ridge_intensity * 0.45;
+        let trib_reach = (1.0 - smoothstep(0.0, 0.36, trunk_raw)) * 0.85 + ridge_intensity * 0.48;
         let trib_mask = (1.0 - smoothstep(0.0, trib_width, trib_raw)) * trib_reach.clamp(0.0, 1.0);
 
-        let valley_raw_mask = smooth_max(trunk_mask, trib_mask * 0.82, 0.14);
-        let valley_mask = (valley_raw_mask * smoothstep(0.015, 0.18, c) * land_fade * (1.0 - safe_plains * 0.7)).clamp(0.0, 1.0);
+        let valley_raw_mask = smooth_max(trunk_mask, trib_mask * 0.84, 0.14);
+        let valley_mask = (valley_raw_mask * smoothstep(0.015, 0.18, c) * land_fade * (1.0 - safe_plains * 0.65)).clamp(0.0, 1.0);
 
         if valley_mask > 1e-4 {
-            // Vary valley depth: deep steep-walled canyons in Extreme mode, gentle valleys in Normal.
-            let base_floor = sea + 3.0 + c * 10.0;
-            let canyon_depth = if extreme { 0.42 + d_mod * 0.46 } else { 0.28 + d_mod * 0.34 };
-            // Narrow passes through mountain ranges stay elevated above sea level.
-            let pass_lift = ridge_intensity * if extreme { 48.0 } else { 36.0 };
-            let target_floor = base_floor + pass_lift + (1.0 - d_mod) * 14.0;
+            // Broad alpine valley benches and deep dramatic Himalayan gorges.
+            let base_floor = sea + 5.0 + c * 11.0;
+            let canyon_depth = if extreme { 0.44 + d_mod * 0.46 } else { 0.30 + d_mod * 0.34 };
+            // Narrow passes through mountain ranges stay elevated like Himalayan meadows/passes.
+            let pass_lift = ridge_intensity * if extreme { 52.0 } else { 42.0 };
+            let target_floor = base_floor + pass_lift + (1.0 - d_mod) * 16.0;
 
             // Smooth C1 blend toward target floor + subtle canyon benching in Extreme mode.
             let carve_t = (valley_mask * canyon_depth).clamp(0.0, 0.90);
@@ -325,7 +328,7 @@ impl LandformGenerator {
             && height > sea_i
             && height <= sea_i + 3;
 
-        let terrain_type = if height <= sea_i {
+        let terrain_type = if height < sea_i {
             match base.land_class {
                 LandClass::DeepOcean => TerrainType::DeepOcean,
                 LandClass::Ocean => TerrainType::Ocean,
@@ -337,9 +340,9 @@ impl LandformGenerator {
             } else {
                 TerrainType::RockyCoast
             }
-        } else if ridge_intensity > 0.30 && height >= sea_i + 42 {
+        } else if ridge_intensity > 0.28 && height >= sea_i + 48 {
             TerrainType::MountainRange
-        } else if valley_mask > 0.44 && height < sea_i + 56 {
+        } else if valley_mask > 0.40 && height < sea_i + 74 {
             TerrainType::Valley
         } else if height >= sea_i + 46 && ridge_intensity <= 0.25 {
             TerrainType::Plateau

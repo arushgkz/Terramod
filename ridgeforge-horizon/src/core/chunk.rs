@@ -154,7 +154,7 @@ pub fn generate_chunk(
                 s.height = s.height_f.round() as i32;
             }
             let rs = river_region.sample(wx, wz, s.height_f);
-            if rs.bank_carve < 0.0 {
+            if rs.bank_carve != 0.0 {
                 s.height_f = (s.height_f + rs.bank_carve).clamp(WORLD_MIN_Y as f64, WORLD_MAX_Y as f64);
                 s.height = s.height_f.round() as i32;
             }

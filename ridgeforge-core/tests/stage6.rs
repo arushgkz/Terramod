@@ -120,12 +120,169 @@ fn bounded_cache_eviction_and_regeneration_gives_identical_chunks() {
 }
 
 #[test]
-fn structures_enabled_defaults_false_and_parses_in_toml() {
+fn structures_enabled_defaults_true_and_parses_in_toml() {
     let cfg = Config::default();
-    assert!(!cfg.structures_enabled);
-    let parsed = Config::from_toml("preset = \"islands\"\nstructures_enabled = true\n").unwrap();
-    assert_eq!(parsed.preset, Preset::Islands);
-    assert!(parsed.structures_enabled);
+    assert!(cfg.structures_enabled);
+    let off = Config::from_toml("preset = \"islands\"\nstructures_enabled = false\n").unwrap();
+    assert_eq!(off.preset, Preset::Islands);
+    assert!(!off.structures_enabled);
+}
+
+#[test]
+fn no_floating_water_walls_across_normal_extreme_and_user_seed() {
+    let user_seed = (-363867388751037635_i64) as u64;
+    for (label, preset, seed) in [
+        ("normal_1337", Preset::Normal, 1337_u64),
+        ("extreme_1337", Preset::Extreme, 1337_u64),
+        ("normal_user", Preset::Normal, user_seed),
+    ] {
+        let rf = TerrainGenerator::preset(preset, seed);
+        let ocean_top = rf.config().sea_level - 1;
+        let span_chunks = 32_i32; // [-512..512] = 1024x1024 blocks
+        let w = (span_chunks * 2 * 16) as usize;
+        let mut heights = vec![0i32; w * w];
+        let mut is_w = vec![false; w * w];
+        let mut ws_grid = vec![ocean_top; w * w];
+
+        rf.prefetch_region(-512, -512, 512, 512, 4);
+        for cz in -span_chunks..span_chunks {
+            for cx in -span_chunks..span_chunks {
+                let hm = rf.generate_chunk(cx, cz);
+                for lz in 0..16 {
+                    for lx in 0..16 {
+                        let gx = ((cx + span_chunks) * 16 + lx as i32) as usize;
+                        let gz = ((cz + span_chunks) * 16 + lz as i32) as usize;
+                        let i = lz * 16 + lx;
+                        let gi = gz * w + gx;
+                        heights[gi] = hm.heights[i];
+                        if hm.is_river[i] || hm.is_lake[i] {
+                            is_w[gi] = true;
+                            ws_grid[gi] = hm.water_surface[i].max(ocean_top);
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut worst = 0i32;
+        let mut wall_count = 0usize;
+        let mut sample = None;
+        for gz in 1..(w - 1) {
+            for gx in 1..(w - 1) {
+                let gi = gz * w + gx;
+                if !is_w[gi] {
+                    continue;
+                }
+                let ws = ws_grid[gi];
+                if ws <= ocean_top {
+                    continue;
+                }
+                for ni in [gi - 1, gi + 1, gi - w, gi + w] {
+                    if !is_w[ni] && heights[ni] < ws - 1 {
+                        let diff = ws - heights[ni];
+                        wall_count += 1;
+                        if diff > worst {
+                            worst = diff;
+                            sample = Some((
+                                gx as i32 - span_chunks * 16,
+                                gz as i32 - span_chunks * 16,
+                                ws,
+                                heights[ni],
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            wall_count, 0,
+            "floating water walls in {label}: count={wall_count}, max_wall={worst}, sample={sample:?}"
+        );
+    }
+}
+
+#[test]
+fn oceans_have_proper_depth_and_no_excessive_1block_puddles() {
+    let user_seed = (-363867388751037635_i64) as u64;
+    let rf = TerrainGenerator::preset(Preset::Normal, user_seed);
+    let ocean_top = rf.config().sea_level - 1; // 62
+    let mut ocean_total = 0usize;
+    let mut depth_1 = 0usize;
+    rf.prefetch_region(-512, -512, 512, 512, 4);
+    for cz in -32..32 {
+        for cx in -32..32 {
+            let hm = rf.generate_chunk(cx, cz);
+            for i in 0..256 {
+                let h = hm.heights[i];
+                if !hm.is_river[i] && !hm.is_lake[i] && h < ocean_top {
+                    ocean_total += 1;
+                    if h == ocean_top - 1 {
+                        depth_1 += 1;
+                    }
+                }
+            }
+        }
+    }
+    let shallow_frac = depth_1 as f64 / ocean_total.max(1) as f64;
+    assert!(
+        shallow_frac < 0.05,
+        "too many 1-block-deep ocean columns: {depth_1}/{ocean_total} ({:.1}%)",
+        shallow_frac * 100.0
+    );
+}
+
+#[test]
+fn rich_global_biome_diversity_and_balanced_temperature() {
+    let user_seed = (-363867388751037635_i64) as u64;
+    let mut all_biomes = std::collections::HashSet::new();
+    for seed in [1337_u64, user_seed] {
+        let rf = TerrainGenerator::preset(Preset::Normal, seed);
+        rf.prefetch_region(-2048, -2048, 2048, 2048, 4);
+        let mut snow = 0usize;
+        let mut total = 0usize;
+        let mut temp_sum = 0.0_f64;
+        let mut local = std::collections::HashSet::new();
+        for z in (-2048..=2048).step_by(32) {
+            for x in (-2048..=2048).step_by(32) {
+                let s = rf.sample(x, z);
+                total += 1;
+                temp_sum += s.temperature as f64;
+                local.insert(s.biome_id);
+                all_biomes.insert(s.biome_id);
+                if matches!(
+                    s.biome_id,
+                    "minecraft:snowy_plains"
+                        | "minecraft:snowy_taiga"
+                        | "minecraft:snowy_slopes"
+                        | "minecraft:frozen_peaks"
+                        | "minecraft:jagged_peaks"
+                        | "minecraft:frozen_ocean"
+                        | "minecraft:deep_frozen_ocean"
+                        | "minecraft:frozen_river"
+                        | "minecraft:snowy_beach"
+                        | "minecraft:ice_spikes"
+                ) {
+                    snow += 1;
+                }
+            }
+        }
+        let snow_pct = 100.0 * snow as f64 / total as f64;
+        let mean_t = temp_sum / total as f64;
+        assert!(
+            snow_pct < 28.0,
+            "seed {seed} is way too snowy: {snow_pct:.1}% cold/snow (mean_t={mean_t:+.3})"
+        );
+        assert!(
+            local.len() >= 30,
+            "seed {seed} lacks biome variety in 4k window: {}",
+            local.len()
+        );
+    }
+    assert!(
+        all_biomes.len() >= 42,
+        "expected >= 42 unique surface biomes across two seeds, got {}",
+        all_biomes.len()
+    );
 }
 
 #[test]

@@ -107,7 +107,7 @@ impl TerrainGenerator {
             }
         }
         let rs = self.rivers.sample(&self.landform, x, z, s.height_f);
-        if rs.bank_carve < 0.0 {
+        if rs.bank_carve != 0.0 {
             s.height_f = (s.height_f + rs.bank_carve).clamp(WORLD_MIN_Y as f64, WORLD_MAX_Y as f64);
             s.height = s.height_f.round() as i32;
         }
@@ -124,9 +124,12 @@ impl TerrainGenerator {
         s
     }
 
-    /// Find a deterministic, flat, dry, safe spawn point near `(0, 0)`.
+    /// Find a deterministic, flat, dry, temperate/scenic safe spawn point near `(0, 0)`.
+    /// Prefers lush Uttarakhand-style valley meadows, plains, flower forests, and cherry
+    /// groves, falling back to any dry flat lowland if needed.
     pub fn find_safe_spawn(&self) -> (i32, i32) {
         let sea = self.config().sea_level;
+        let mut fallback: Option<(i32, i32)> = None;
         for radius in (0..=4096).step_by(32) {
             let steps = if radius == 0 { 1 } else { 16 };
             for i in 0..steps {
@@ -137,7 +140,7 @@ impl TerrainGenerator {
                 if s.terrain_type != TerrainType::Plains && s.terrain_type != TerrainType::Valley {
                     continue;
                 }
-                if s.height < sea + 2 || s.height > sea + 22 {
+                if s.height < sea + 3 || s.height > sea + 34 {
                     continue;
                 }
                 // Check local flatness in a 16-block radius.
@@ -149,12 +152,30 @@ impl TerrainGenerator {
                         break;
                     }
                 }
-                if flat {
+                if !flat {
+                    continue;
+                }
+                if fallback.is_none() {
+                    fallback = Some((x, z));
+                }
+                let cs = self.climate.classify(&s);
+                if cs.temperature >= -0.05
+                    && matches!(
+                        cs.biome_id,
+                        "minecraft:meadow"
+                            | "minecraft:plains"
+                            | "minecraft:sunflower_plains"
+                            | "minecraft:flower_forest"
+                            | "minecraft:cherry_grove"
+                            | "minecraft:forest"
+                            | "minecraft:birch_forest"
+                    )
+                {
                     return (x, z);
                 }
             }
         }
-        (0, 0)
+        fallback.unwrap_or((0, 0))
     }
 
     /// Generate a single 16×16 chunk heightmap.

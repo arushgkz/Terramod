@@ -1,6 +1,7 @@
 /target/
 /ridgeforge-core/target/
 /ridgeforge-horizon/target/
+/ridgeforge-horizon/.horizon/
 /ridgeforge-core/maps/
 /horizon-src/
 *.exe

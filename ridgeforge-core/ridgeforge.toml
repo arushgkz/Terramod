@@ -31,6 +31,6 @@ erosion_strength = 1.00
 # Vertical relief multiplier for mountains and plateaus [0.25..2.0]
 mountain_scale = 1.00
 
-# Enable vanilla structures in Horizon (default false: Horizon currently places
-# structure starts using vanilla noise_settings heights rather than RidgeForge's)
-structures_enabled = false
+# Enable vanilla structures in Horizon (true by default so villages, temples,
+# ruins, outposts, mansions, monuments, trial chambers, and strongholds generate).
+structures_enabled = true

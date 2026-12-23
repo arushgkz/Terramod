@@ -145,8 +145,11 @@ pub struct Config {
     pub erosion_strength: f64,
     /// Multiplier for mountain & plateau vertical relief (`1.0` default).
     pub mountain_scale: f64,
-    /// Enable vanilla structure generation in Horizon (`false` by default because
-    /// Horizon places structure starts at vanilla noise heights rather than custom terrain).
+    /// Enable vanilla structure generation in Horizon (`true` by default so villages,
+    /// temples, monuments, ruins, mansions, trial chambers, and strongholds generate).
+    /// Note: Horizon `c666da0ce8` currently evaluates structure start biomes/heights
+    /// against vanilla `multi_noise`/`noise_settings` until `structure_terrain` is
+    /// exposed in `horizon-mod-api`.
     pub structures_enabled: bool,
 }
 
@@ -163,7 +166,7 @@ impl Default for Config {
             erosion_enabled: true,
             erosion_strength: 1.0,
             mountain_scale: 1.0,
-            structures_enabled: false,
+            structures_enabled: true,
         }
     }
 }
@@ -416,31 +419,34 @@ impl ContinentGenerator {
         let sea = self.config.sea_level as f64;
         let micro = self.plain_undulation.sample(x, z);
 
-        // Smooth piecewise curve from abyssal plain → ocean → shelf → beach → inland base.
+        // Smooth piecewise curve from abyssal plain → ocean → shelf → shoreline → inland base.
+        // Note: Horizon/vanilla `sea_level = 63` fills water at `y <= 62` (`y < sea_level`),
+        // so continental shelves sit cleanly at `51..59` (3–11 blocks deep) instead of vast
+        // 1-block-deep `y = 62` puddles.
         let h = if c < -0.45 {
-            // Deep ocean floor: sea - 37 .. sea - 20
+            // Deep ocean floor: sea - 44 .. sea - 25 (19..38)
             let t = smoothstep(-1.0, -0.45, c);
-            (sea - 37.0) + t * 17.0 + micro * 2.2
+            (sea - 44.0) + t * 19.0 + micro * 2.4
         } else if c < -0.14 {
-            // Ocean basin: sea - 20 .. sea - 8
+            // Ocean basin: sea - 25 .. sea - 12 (38..51)
             let t = smoothstep(-0.45, -0.14, c);
-            (sea - 20.0) + t * 12.0 + micro * 1.8
+            (sea - 25.0) + t * 13.0 + micro * 1.9
         } else if c < -0.02 {
-            // Continental shelf: sea - 8 .. sea - 1
+            // Continental shelf: sea - 12 .. sea - 4 (51..59)
             let t = smoothstep(-0.14, -0.02, c);
-            (sea - 8.0) + t * 7.0 + micro * 0.9
+            (sea - 12.0) + t * 8.0 + micro * 0.9
         } else if c < 0.045 {
-            // Coastline & gentle beach rise: sea - 1 .. sea + 3
+            // Coastline & gentle beach rise: sea - 4 .. sea + 3 (59..66)
             let t = smoothstep(-0.02, 0.045, c);
-            (sea - 1.0) + t * 4.0 + micro * 0.6
+            (sea - 4.0) + t * 7.0 + micro * 0.55
         } else if c < 0.28 {
-            // Coastal lowlands: sea + 3 .. sea + 15
+            // Coastal lowlands: sea + 3 .. sea + 16 (66..79)
             let t = smoothstep(0.045, 0.28, c);
-            (sea + 3.0) + t * 12.0 + micro * (2.0 + t * 2.2)
+            (sea + 3.0) + t * 13.0 + micro * (2.0 + t * 2.2)
         } else {
-            // Broad inland continental base: sea + 15 .. sea + 33
+            // Broad inland continental base: sea + 16 .. sea + 35 (79..98)
             let t = smoothstep(0.28, 1.0, c);
-            (sea + 15.0) + t * 18.0 + micro * 4.5
+            (sea + 16.0) + t * 19.0 + micro * 4.5
         };
 
         h.clamp(WORLD_MIN_Y as f64, WORLD_MAX_Y as f64)
@@ -453,7 +459,7 @@ impl ContinentGenerator {
             LandClass::DeepOcean
         } else if c < -0.14 {
             LandClass::Ocean
-        } else if height <= sea {
+        } else if height < sea {
             LandClass::Shelf
         } else if c < 0.045 || height <= sea + 2 {
             LandClass::Coast
