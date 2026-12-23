@@ -195,7 +195,7 @@ impl ChunkGenerator for RidgeForgeGenerator {
         // zero chunk seams and zero surface holes.
         const CAVE_MIN_Y: i32 = -52;
         const CAVE_MAX_Y: i32 = 52;
-        const CAVE_NY: usize = ((CAVE_MAX_Y - CAVE_MIN_Y) / 4) as usize + 1; // 27
+        const CAVE_NY: usize = ((CAVE_MAX_Y - CAVE_MIN_Y) / 4) as usize + 2; // 28 (covers cy_i + 1 at y == CAVE_MAX_Y)
         let mut cave_grid = [[[0.0_f32; 5]; CAVE_NY]; 5];
         for gz in 0..5 {
             let wz = (base_z + (gz as i32) * 4) as f64;
@@ -234,7 +234,7 @@ impl ChunkGenerator for RidgeForgeGenerator {
                     let mut is_air_cave = false;
                     if y >= CAVE_MIN_Y && y <= safe_roof {
                         let ry = (y - CAVE_MIN_Y) as usize;
-                        let cy_i = ry >> 2;
+                        let cy_i = (ry >> 2).min(CAVE_NY - 2);
                         let ty = (ry & 3) as f32 * 0.25;
                         let d000 = cave_grid[cx_i][cy_i][cz_i];
                         let d100 = cave_grid[cx_i + 1][cy_i][cz_i];
@@ -353,7 +353,7 @@ impl Hooks for RidgeForgeMod {
         let cfg = Self::load_config();
         let _ = ACTIVE_CONFIG.set(cfg.clone());
         eprintln!(
-            "[ridgeforge] loaded v0.1.6 (preset={}, structures_enabled={})",
+            "[ridgeforge] loaded v0.1.7 (preset={}, structures_enabled={})",
             cfg.preset.as_str(),
             cfg.structures_enabled
         );
