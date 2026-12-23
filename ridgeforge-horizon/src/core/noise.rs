@@ -226,3 +226,68 @@ pub fn smooth_min(a: f64, b: f64, k: f64) -> f64 {
 pub fn smooth_max(a: f64, b: f64, k: f64) -> f64 {
     -smooth_min(-a, -b, k)
 }
+
+/// 12 edge-midpoint unit-ish gradients for fast, seam-free 3D gradient noise.
+const GRADIENTS_3D: [(f64, f64, f64); 12] = [
+    (1.0, 1.0, 0.0),
+    (-1.0, 1.0, 0.0),
+    (1.0, -1.0, 0.0),
+    (-1.0, -1.0, 0.0),
+    (1.0, 0.0, 1.0),
+    (-1.0, 0.0, 1.0),
+    (1.0, 0.0, -1.0),
+    (-1.0, 0.0, -1.0),
+    (0.0, 1.0, 1.0),
+    (0.0, -1.0, 1.0),
+    (0.0, 1.0, -1.0),
+    (0.0, -1.0, -1.0),
+];
+
+/// Deterministic 3D gradient noise in approximately `[-1.0, 1.0]`.
+/// Used for large underground cheese caverns (Deep Dark, Lush Caves, Dripstone Caves)
+/// with zero chunk seams.
+#[inline]
+pub fn gradient3(x: f64, y: f64, z: f64, seed: u64) -> f64 {
+    let x0_f = x.floor();
+    let y0_f = y.floor();
+    let z0_f = z.floor();
+    let x0 = x0_f as i32;
+    let y0 = y0_f as i32;
+    let z0 = z0_f as i32;
+    let x1 = x0.wrapping_add(1);
+    let y1 = y0.wrapping_add(1);
+    let z1 = z0.wrapping_add(1);
+
+    let dx = x - x0_f;
+    let dy = y - y0_f;
+    let dz = z - z0_f;
+    let u = fade(dx);
+    let v = fade(dy);
+    let w = fade(dz);
+
+    let h = |ix: i32, iy: i32, iz: i32| -> (f64, f64, f64) {
+        let key = hash2(ix, iz, derive_seed(seed, iy as i64 as u64));
+        GRADIENTS_3D[(key % 12) as usize]
+    };
+
+    let dot = |g: (f64, f64, f64), ax: f64, ay: f64, az: f64| -> f64 {
+        g.0 * ax + g.1 * ay + g.2 * az
+    };
+
+    let n000 = dot(h(x0, y0, z0), dx, dy, dz);
+    let n100 = dot(h(x1, y0, z0), dx - 1.0, dy, dz);
+    let n010 = dot(h(x0, y1, z0), dx, dy - 1.0, dz);
+    let n110 = dot(h(x1, y1, z0), dx - 1.0, dy - 1.0, dz);
+    let n001 = dot(h(x0, y0, z1), dx, dy, dz - 1.0);
+    let n101 = dot(h(x1, y0, z1), dx - 1.0, dy, dz - 1.0);
+    let n011 = dot(h(x0, y1, z1), dx, dy - 1.0, dz - 1.0);
+    let n111 = dot(h(x1, y1, z1), dx - 1.0, dy - 1.0, dz - 1.0);
+
+    let nx00 = lerp(n000, n100, u);
+    let nx10 = lerp(n010, n110, u);
+    let nx01 = lerp(n001, n101, u);
+    let nx11 = lerp(n011, n111, u);
+    let nxy0 = lerp(nx00, nx10, v);
+    let nxy1 = lerp(nx01, nx11, v);
+    lerp(nxy0, nxy1, w).clamp(-1.0, 1.0)
+}

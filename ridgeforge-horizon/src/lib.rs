@@ -10,6 +10,7 @@
 
 pub mod core;
 
+use core::noise::gradient3;
 use core::{Config, Preset, TerrainGenerator, CHUNK_SIZE};
 use mod_api::{
     self, BlockKey, ChunkAccess, ChunkBiomes, ChunkGenerator, ChunkPos, Hooks, Registrar,
@@ -187,18 +188,87 @@ impl ChunkGenerator for RidgeForgeGenerator {
         let base_x = pos.x * CHUNK_SIZE as i32;
         let base_z = pos.z * CHUNK_SIZE as i32;
         let hm = rf.generate_chunk(pos.x, pos.z);
+        let cave_seed = (chunk.seed() as u64) ^ 0xCA7E_5EED_1234_5678;
+
+        // Fast 3D cheese-cavern lattice (4×4×4 spacing) so Deep Dark Ancient Cities,
+        // Lush Caves, and Dripstone Caves get spacious vaulted underground halls with
+        // zero chunk seams and zero surface holes.
+        const CAVE_MIN_Y: i32 = -52;
+        const CAVE_MAX_Y: i32 = 52;
+        const CAVE_NY: usize = ((CAVE_MAX_Y - CAVE_MIN_Y) / 4) as usize + 1; // 27
+        let mut cave_grid = [[[0.0_f32; 5]; CAVE_NY]; 5];
+        for gz in 0..5 {
+            let wz = (base_z + (gz as i32) * 4) as f64;
+            for gx in 0..5 {
+                let wx = (base_x + (gx as i32) * 4) as f64;
+                for gy in 0..CAVE_NY {
+                    let wy = (CAVE_MIN_Y + (gy as i32) * 4) as f64;
+                    let broad = gradient3(wx * (1.0 / 34.0), wy * (1.0 / 18.0), wz * (1.0 / 34.0), cave_seed);
+                    let detail = gradient3(
+                        wx * (1.0 / 15.0),
+                        wy * (1.0 / 11.0),
+                        wz * (1.0 / 15.0),
+                        cave_seed.wrapping_add(0x9E37_79B9_7F4A_7C15),
+                    );
+                    cave_grid[gx][gy][gz] = (broad * 0.78 + detail * 0.22) as f32;
+                }
+            }
+        }
 
         for lz in 0..CHUNK_SIZE {
             let wz = base_z + lz as i32;
+            let cz_i = lz >> 2;
+            let tz = (lz & 3) as f32 * 0.25;
             for lx in 0..CHUNK_SIZE {
                 let wx = base_x + lx as i32;
+                let cx_i = lx >> 2;
+                let tx = (lx & 3) as f32 * 0.25;
                 let top_h = hm.height(lx, lz).clamp(min_y, max_y);
                 let idx = lz * CHUNK_SIZE + lx;
+                let is_water_col = hm.is_river[idx] || hm.is_lake[idx] || top_h < sea - 1;
+                // Safe solid ceiling thickness under surface (extra thick under water).
+                let safe_roof = (top_h - if is_water_col { 18 } else { 14 }).min(CAVE_MAX_Y);
 
                 chunk.set_block([wx, min_y, wz], bedrock);
                 for y in (min_y + 1)..=top_h {
-                    let state = if y < 0 { deepslate } else { stone };
-                    chunk.set_block([wx, y, wz], state);
+                    let mut is_air_cave = false;
+                    if y >= CAVE_MIN_Y && y <= safe_roof {
+                        let ry = (y - CAVE_MIN_Y) as usize;
+                        let cy_i = ry >> 2;
+                        let ty = (ry & 3) as f32 * 0.25;
+                        let d000 = cave_grid[cx_i][cy_i][cz_i];
+                        let d100 = cave_grid[cx_i + 1][cy_i][cz_i];
+                        let d010 = cave_grid[cx_i][cy_i + 1][cz_i];
+                        let d110 = cave_grid[cx_i + 1][cy_i + 1][cz_i];
+                        let d001 = cave_grid[cx_i][cy_i][cz_i + 1];
+                        let d101 = cave_grid[cx_i + 1][cy_i][cz_i + 1];
+                        let d011 = cave_grid[cx_i][cy_i + 1][cz_i + 1];
+                        let d111 = cave_grid[cx_i + 1][cy_i + 1][cz_i + 1];
+                        let dx00 = d000 + (d100 - d000) * tx;
+                        let dx10 = d010 + (d110 - d010) * tx;
+                        let dx01 = d001 + (d101 - d001) * tx;
+                        let dx11 = d011 + (d111 - d011) * tx;
+                        let dxy0 = dx00 + (dx10 - dx00) * ty;
+                        let dxy1 = dx01 + (dx11 - dx01) * ty;
+                        let density = dxy0 + (dxy1 - dxy0) * tz;
+
+                        // Open vast vaulted chambers deep underground (y <= -8 for Deep Dark /
+                        // Ancient Cities, and generous caverns up to y <= 40 for Lush & Dripstone).
+                        let thresh = if y <= -16 {
+                            0.18
+                        } else if y <= 16 {
+                            0.24
+                        } else {
+                            0.30
+                        };
+                        if density > thresh {
+                            is_air_cave = true;
+                        }
+                    }
+                    if !is_air_cave {
+                        let state = if y < 0 { deepslate } else { stone };
+                        chunk.set_block([wx, y, wz], state);
+                    }
                 }
 
                 // Horizon/vanilla `sea_level = 63` fills ocean water at `y < sea_level` (`<= 62`).
@@ -283,7 +353,7 @@ impl Hooks for RidgeForgeMod {
         let cfg = Self::load_config();
         let _ = ACTIVE_CONFIG.set(cfg.clone());
         eprintln!(
-            "[ridgeforge] loaded v0.1.5 (preset={}, structures_enabled={})",
+            "[ridgeforge] loaded v0.1.6 (preset={}, structures_enabled={})",
             cfg.preset.as_str(),
             cfg.structures_enabled
         );

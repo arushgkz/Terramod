@@ -48,7 +48,7 @@ impl ClimateGenerator {
             moisture_noise: Fbm2::new(derive_seed(seed, 0x5103), 4, 1.0 / 980.0, 2.04, 0.50),
             variety_noise: Fbm2::new(derive_seed(seed, 0x5104), 3, 1.0 / 480.0, 2.05, 0.48),
             rare_noise: Fbm2::new(derive_seed(seed, 0x5106), 3, 1.0 / 640.0, 2.04, 0.48),
-            transition_warp: DomainWarp2::new(derive_seed(seed, 0x5105), 2, 1.0 / 130.0, 34.0),
+            transition_warp: DomainWarp2::new(derive_seed(seed, 0x5105), 3, 1.0 / 185.0, 68.0),
             config,
         }
     }
@@ -399,18 +399,23 @@ fn pick_biome(
         };
     }
 
-    // 11) Hot / arid & tropical belts (desert, rare badlands accents, savanna, jungles).
-    if moist < -0.13 {
-        if moist < -0.32 && rare > 0.28 {
-            if rare > 0.44 {
+    // 11) Hot / arid & tropical belts with smooth desert -> savanna -> sunflower_plains
+    //     transitions so deserts blend naturally into greener lands with no hard edge.
+    if moist < -0.10 {
+        if moist < -0.34 && rare > 0.28 {
+            if rare > 0.46 {
                 ("minecraft:eroded_badlands", [204, 122, 74])
             } else if var < -0.10 {
                 ("minecraft:wooded_badlands", [168, 124, 78])
             } else {
                 ("minecraft:badlands", [194, 120, 72])
             }
-        } else {
+        } else if temp >= 0.31 && moist < -0.20 {
             ("minecraft:desert", [222, 198, 124])
+        } else if moist < -0.14 && var > 0.10 {
+            ("minecraft:savanna", [176, 168, 88])
+        } else {
+            ("minecraft:sunflower_plains", [148, 178, 82])
         }
     } else if moist < 0.12 {
         if s.terrain_type == TerrainType::Hills || (extreme && var > 0.15) {

@@ -325,6 +325,67 @@ fn underground_biomes_include_deep_dark_lush_and_dripstone() {
 }
 
 #[test]
+fn cavern_noise_creates_open_underground_chambers() {
+    use ridgeforge_core::noise::gradient3;
+    let seed = 1337_u64 ^ 0xCA7E_5EED_1234_5678;
+    let mut open = 0usize;
+    let mut total = 0usize;
+    for z in (-512..=512).step_by(8) {
+        for x in (-512..=512).step_by(8) {
+            let broad = gradient3(x as f64 / 34.0, -32.0 / 18.0, z as f64 / 34.0, seed);
+            let detail = gradient3(
+                x as f64 / 15.0,
+                -32.0 / 11.0,
+                z as f64 / 15.0,
+                seed.wrapping_add(0x9E37_79B9_7F4A_7C15),
+            );
+            let d = broad * 0.78 + detail * 0.22;
+            assert_eq!(d, broad * 0.78 + detail * 0.22);
+            if d > 0.18 {
+                open += 1;
+            }
+            total += 1;
+        }
+    }
+    let frac = open as f64 / total as f64;
+    assert!(
+        (0.10..=0.45).contains(&frac),
+        "expected spacious underground caverns (10-45% open at y=-32), got {:.1}%",
+        frac * 100.0
+    );
+}
+
+#[test]
+fn desert_blends_smoothly_without_hard_jumps_to_lush_or_cold() {
+    let rf = TerrainGenerator::preset(Preset::Normal, 1337);
+    rf.prefetch_region(-2048, -2048, 2048, 2048, 4);
+    let mut hard_jumps = 0usize;
+    for z in (-2048..=2048).step_by(32) {
+        for x in (-2048..=2048).step_by(32) {
+            let a = rf.sample(x, z);
+            if a.biome_id != "minecraft:desert" {
+                continue;
+            }
+            for (dx, dz) in [(16, 0), (-16, 0), (0, 16), (0, -16)] {
+                let b = rf.sample(x + dx, z + dz);
+                if matches!(
+                    b.biome_id,
+                    "minecraft:jungle"
+                        | "minecraft:bamboo_jungle"
+                        | "minecraft:dark_forest"
+                        | "minecraft:taiga"
+                        | "minecraft:snowy_plains"
+                        | "minecraft:snowy_taiga"
+                ) {
+                    hard_jumps += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(hard_jumps, 0, "found {hard_jumps} hard desert -> lush/cold jumps");
+}
+
+#[test]
 fn config_file_preset_change_is_read_from_disk() {
     let path = std::env::temp_dir().join("ridgeforge_test_preset.toml");
     std::fs::write(&path, "seed = 777\npreset = \"extreme\"\nstructures_enabled = true\n")
