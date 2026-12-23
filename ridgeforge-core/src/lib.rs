@@ -124,6 +124,14 @@ impl TerrainGenerator {
         s
     }
 
+    /// Sample exact 3D biome ID at `(x, y, z)`, including underground `deep_dark`,
+    /// `lush_caves`, and `dripstone_caves` so Ancient Cities and cave features spawn.
+    #[inline]
+    pub fn biome_at_3d(&self, x: i32, y: i32, z: i32) -> &'static str {
+        let s = self.sample(x, z);
+        self.climate.classify_3d(&s, y)
+    }
+
     /// Find a deterministic, flat, dry, temperate/scenic safe spawn point near `(0, 0)`.
     /// Prefers lush Uttarakhand-style valley meadows, plains, flower forests, and cherry
     /// groves, falling back to any dry flat lowland if needed.

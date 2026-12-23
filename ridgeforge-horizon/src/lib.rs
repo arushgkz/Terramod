@@ -78,6 +78,31 @@ pub struct RidgeForgeGenerator {
     by_seed: Mutex<HashMap<i64, Arc<TerrainGenerator>>>,
 }
 
+/// Exact 3D biome ID for `structure_terrain::Terrain::biome` (includes underground
+/// `deep_dark`, `lush_caves`, and `dripstone_caves` matching `create_biomes`).
+pub fn structure_biome_at(seed: i64, x: i32, y: i32, z: i32, surface_biome: &'static str) -> &'static str {
+    if y >= 48 {
+        return surface_biome;
+    }
+    let cache = ACTIVE_GENERATORS.get_or_init(|| Mutex::new(HashMap::new()));
+    let rf = {
+        let mut map = cache.lock().unwrap();
+        if let Some(g) = map.get(&seed) {
+            Arc::clone(g)
+        } else {
+            let mut cfg = ACTIVE_CONFIG
+                .get()
+                .cloned()
+                .unwrap_or_else(RidgeForgeMod::load_config);
+            cfg.seed = seed as u64;
+            let g = Arc::new(TerrainGenerator::new(cfg));
+            map.insert(seed, Arc::clone(&g));
+            g
+        }
+    };
+    rf.biome_at_3d(x, y, z)
+}
+
 impl RidgeForgeGenerator {
     pub fn new(
         base_config: Config,
@@ -139,11 +164,11 @@ impl RidgeForgeGenerator {
 impl ChunkGenerator for RidgeForgeGenerator {
     fn create_biomes(&self, chunk: &mut dyn ChunkBiomes) {
         let rf = self.generator_for_seed(chunk.seed());
-        chunk.fill_biomes_from_noise(&mut |[qx, _qy, qz]| {
+        chunk.fill_biomes_from_noise(&mut |[qx, qy, qz]| {
             let wx = (qx << 2) + 2;
+            let wy = (qy << 2) + 2;
             let wz = (qz << 2) + 2;
-            let s = rf.sample(wx, wz);
-            Cow::Borrowed(s.biome_id)
+            Cow::Borrowed(rf.biome_at_3d(wx, wy, wz))
         });
     }
 
@@ -258,7 +283,7 @@ impl Hooks for RidgeForgeMod {
         let cfg = Self::load_config();
         let _ = ACTIVE_CONFIG.set(cfg.clone());
         eprintln!(
-            "[ridgeforge] loaded v0.1.4 (preset={}, structures_enabled={})",
+            "[ridgeforge] loaded v0.1.5 (preset={}, structures_enabled={})",
             cfg.preset.as_str(),
             cfg.structures_enabled
         );

@@ -16,6 +16,10 @@ impl Terrain for RfTerrain {
             Column::dry(surface, biome)
         }
     }
+
+    fn biome(&self, x: i32, y: i32, z: i32, column: &Column) -> &'static str {
+        mod_ridgeforge::structure_biome_at(self.seed, x, y, z, column.biome)
+    }
 }
 
 struct RfProvider;

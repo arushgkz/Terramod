@@ -294,6 +294,37 @@ fn rich_global_biome_diversity_and_balanced_temperature() {
 }
 
 #[test]
+fn underground_biomes_include_deep_dark_lush_and_dripstone() {
+    let rf = TerrainGenerator::preset(Preset::Normal, 1337);
+    rf.prefetch_region(-2048, -2048, 2048, 2048, 4);
+    let mut saw_deep_dark = false;
+    let mut saw_lush = false;
+    let mut saw_dripstone = false;
+    for z in (-2048..=2048).step_by(64) {
+        for x in (-2048..=2048).step_by(64) {
+            let s = rf.sample(x, z);
+            // Surface must never turn into a cave biome.
+            let surf_b = rf.biome_at_3d(x, s.height, z);
+            assert_eq!(surf_b, s.biome_id);
+            match rf.biome_at_3d(x, -48, z) {
+                "minecraft:deep_dark" => saw_deep_dark = true,
+                "minecraft:lush_caves" => saw_lush = true,
+                "minecraft:dripstone_caves" => saw_dripstone = true,
+                _ => {}
+            }
+            match rf.biome_at_3d(x, 12, z) {
+                "minecraft:lush_caves" => saw_lush = true,
+                "minecraft:dripstone_caves" => saw_dripstone = true,
+                _ => {}
+            }
+        }
+    }
+    assert!(saw_deep_dark, "expected underground minecraft:deep_dark for Ancient Cities");
+    assert!(saw_lush, "expected underground minecraft:lush_caves");
+    assert!(saw_dripstone, "expected underground minecraft:dripstone_caves");
+}
+
+#[test]
 fn config_file_preset_change_is_read_from_disk() {
     let path = std::env::temp_dir().join("ridgeforge_test_preset.toml");
     std::fs::write(&path, "seed = 777\npreset = \"extreme\"\nstructures_enabled = true\n")

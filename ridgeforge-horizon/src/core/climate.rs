@@ -99,6 +99,41 @@ impl ClimateGenerator {
             color,
         }
     }
+
+    /// 3D underground cave biome classification for `(s, y)`.
+    /// Matches Minecraft 26.3 rules so `minecraft:ancient_city` generates inside
+    /// `minecraft:deep_dark` beneath mountains/highlands, alongside `lush_caves`
+    /// and `dripstone_caves` underground.
+    #[inline]
+    pub fn classify_3d(&self, s: &TerrainSample, y: i32) -> &'static str {
+        // Keep surface and shallow soil layers purely on the surface biome.
+        if y >= s.height - 14 || y >= 48 {
+            return s.biome_id;
+        }
+        let sea = self.config.sea_level;
+        // Deep Dark forms beneath mountains, ridges, plateaus, and elevated highlands
+        // (low erosion/high terrain — exact natural home for Ancient Cities at y=-51!).
+        if y <= -8 && !s.land_class.is_ocean() {
+            let under_highland =
+                s.ridge > 0.12 || s.height >= sea + 32 || s.terrain_type == TerrainType::Plateau;
+            if under_highland {
+                let n = self.variety_noise.sample(s.x as f64 * 0.85, s.z as f64 * 0.85);
+                if n > -0.35 {
+                    return "minecraft:deep_dark";
+                }
+            }
+        }
+        // Lush & dripstone cave biomes at mid-to-deep underground elevations.
+        if y <= 40 && !s.land_class.is_ocean() {
+            if s.moisture > 0.24 {
+                return "minecraft:lush_caves";
+            }
+            if s.moisture < -0.22 {
+                return "minecraft:dripstone_caves";
+            }
+        }
+        s.biome_id
+    }
 }
 
 #[inline]
