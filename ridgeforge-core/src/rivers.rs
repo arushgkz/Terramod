@@ -622,7 +622,7 @@ impl RiverRegion {
                 * (1.0 - lv)
                 + (self.filled_elev[i01] * (1.0 - lu) + self.filled_elev[i11] * lu) * lv)
                 .max(self.sea_level - 1.0) as f64;
-            let rim = surf + 1.0;
+            let rim = surf + 0.6;
             if surf > ocean_top + 0.5 && terrain_h < rim {
                 let t = smoothstep(0.20, 0.36, lake_blend as f64);
                 lake_rim_delta = (rim - terrain_h) * t;
@@ -717,7 +717,7 @@ impl RiverRegion {
                 // raise a smooth natural rock/earth bank so water NEVER floats as a sheer
                 // vertical curtain above dry land.
                 let contain_surf = max_near_surf.max(surf);
-                let rim_target = contain_surf + 1.0;
+                let rim_target = contain_surf + 0.6;
                 if contain_surf > ocean_top + 0.5 && terrain_h < rim_target {
                     let lift_t = if best_dist <= 4.5 {
                         1.0

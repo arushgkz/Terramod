@@ -145,11 +145,10 @@ pub struct Config {
     pub erosion_strength: f64,
     /// Multiplier for mountain & plateau vertical relief (`1.0` default).
     pub mountain_scale: f64,
-    /// Enable vanilla structure generation in Horizon (`true` by default so villages,
-    /// temples, monuments, ruins, mansions, trial chambers, and strongholds generate).
-    /// Note: Horizon `c666da0ce8` currently evaluates structure start biomes/heights
-    /// against vanilla `multi_noise`/`noise_settings` until `structure_terrain` is
-    /// exposed in `horizon-mod-api`.
+    /// Enable vanilla structure generation in Horizon (`false` by default because
+    /// Horizon `c666da0ce8` places structure starts using vanilla `multi_noise` biomes
+    /// and `noise_settings` heights rather than RidgeForge's terrain, causing floating
+    /// villages/ruins over mismatched biomes). Toggleable in `config/ridgeforge.toml`.
     pub structures_enabled: bool,
 }
 
@@ -166,7 +165,7 @@ impl Default for Config {
             erosion_enabled: true,
             erosion_strength: 1.0,
             mountain_scale: 1.0,
-            structures_enabled: true,
+            structures_enabled: false,
         }
     }
 }

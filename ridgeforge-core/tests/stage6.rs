@@ -120,12 +120,12 @@ fn bounded_cache_eviction_and_regeneration_gives_identical_chunks() {
 }
 
 #[test]
-fn structures_enabled_defaults_true_and_parses_in_toml() {
+fn structures_enabled_defaults_false_and_parses_in_toml() {
     let cfg = Config::default();
-    assert!(cfg.structures_enabled);
-    let off = Config::from_toml("preset = \"islands\"\nstructures_enabled = false\n").unwrap();
-    assert_eq!(off.preset, Preset::Islands);
-    assert!(!off.structures_enabled);
+    assert!(!cfg.structures_enabled);
+    let on = Config::from_toml("preset = \"islands\"\nstructures_enabled = true\n").unwrap();
+    assert_eq!(on.preset, Preset::Islands);
+    assert!(on.structures_enabled);
 }
 
 #[test]

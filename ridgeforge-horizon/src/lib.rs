@@ -63,19 +63,19 @@ impl RidgeForgeGenerator {
         g
     }
 
-    /// Returns `true` if `chunk` contains any elevated river or lake (`y > sea_level - 1`).
-    /// Used by `stages_at` to disable vanilla carvers for those chunks so caves never
-    /// open holes beneath elevated riverbeds or alpine lakes.
-    pub fn chunk_has_elevated_water(&self, seed: i64, pos: ChunkPos) -> bool {
+    /// Returns `true` if `chunk` contains any ocean, river, or lake water.
+    /// Used by `stages_at` to disable vanilla carvers on water chunks so caves/ravines
+    /// never punch rectangular trenches into oceans or drain elevated mountain rivers/lakes.
+    pub fn chunk_has_water(&self, seed: i64, pos: ChunkPos) -> bool {
         let rf = self.generator_for_seed(seed);
         let ocean_top = rf.config().sea_level - 1;
         let base_x = pos.x * CHUNK_SIZE as i32;
         let base_z = pos.z * CHUNK_SIZE as i32;
-        // Sample on a 2-block grid across the chunk so narrow mountain streams never miss.
+        // Sample on a 2-block grid across the chunk so narrow streams and coastlines never miss.
         for lz in (0..CHUNK_SIZE as i32).step_by(2) {
             for lx in (0..CHUNK_SIZE as i32).step_by(2) {
                 let s = rf.sample(base_x + lx, base_z + lz);
-                if (s.is_river || s.is_lake) && s.water_surface.unwrap_or(ocean_top) > ocean_top {
+                if s.is_river || s.is_lake || s.height < ocean_top {
                     return true;
                 }
             }
@@ -159,11 +159,12 @@ impl ChunkGenerator for RidgeForgeGenerator {
         true
     }
 
-    /// Protect elevated rivers and lakes from vanilla carvers opening holes beneath them.
+    /// Protect oceans, elevated rivers, and alpine lakes from vanilla carvers
+    /// punching trenches into the sea or draining elevated channels.
     fn stages_at(&self, _level: &str, seed: i64, pos: ChunkPos) -> VanillaStages {
         VanillaStages {
             surface: true,
-            carvers: !self.chunk_has_elevated_water(seed, pos),
+            carvers: !self.chunk_has_water(seed, pos),
             structures: self.base_config.structures_enabled,
             features: true,
         }
@@ -203,6 +204,11 @@ impl RidgeForgeMod {
 impl Hooks for RidgeForgeMod {
     fn register(&self, r: &mut dyn Registrar, _ctx: &RegistrationContext) {
         let cfg = Self::load_config();
+        eprintln!(
+            "[ridgeforge] loaded v0.1.2 (preset={}, structures_enabled={})",
+            cfg.preset.as_str(),
+            cfg.structures_enabled
+        );
         let stone = r.block_key("minecraft:stone");
         let deepslate = r.block_key("minecraft:deepslate");
         let bedrock = r.block_key("minecraft:bedrock");
