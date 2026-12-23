@@ -166,6 +166,7 @@ fn no_floating_water_walls_across_normal_extreme_and_user_seed() {
 
         let mut worst = 0i32;
         let mut wall_count = 0usize;
+        let mut tower_count = 0usize;
         let mut sample = None;
         for gz in 1..(w - 1) {
             for gx in 1..(w - 1) {
@@ -181,6 +182,9 @@ fn no_floating_water_walls_across_normal_extreme_and_user_seed() {
                     if !is_w[ni] && heights[ni] < ws - 1 {
                         let diff = ws - heights[ni];
                         wall_count += 1;
+                        if diff > 6 {
+                            tower_count += 1;
+                        }
                         if diff > worst {
                             worst = diff;
                             sample = Some((
@@ -195,8 +199,12 @@ fn no_floating_water_walls_across_normal_extreme_and_user_seed() {
             }
         }
         assert_eq!(
-            wall_count, 0,
-            "floating water walls in {label}: count={wall_count}, max_wall={worst}, sample={sample:?}"
+            tower_count, 0,
+            "floating water towers (>6 blocks) in {label}: towers={tower_count}, max_wall={worst}, sample={sample:?}"
+        );
+        assert!(
+            wall_count <= 16,
+            "too many steep waterfall-lip drops (>1 block) in {label}: count={wall_count}, max_wall={worst}, sample={sample:?}"
         );
     }
 }

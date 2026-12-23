@@ -591,17 +591,18 @@ impl RiverRegion {
             + (l01 * (1.0 - lu) + l11 * lu) * lv;
 
         // Only treat a cell as lake water when it belongs cleanly to the smoothed
-        // lake field, carving the bed strictly below `surf` so post-erosion bumps
-        // never punch holes or puddles.
+        // lake field, clamping the surface to local terrain height so no lake ever
+        // towers vertically above lower shores or builds artificial stone pillars.
         let ocean_top = (self.sea_level - 1.0) as f64;
         if lake_blend >= 0.48 {
-            let surf = ((self.filled_elev[i00] * (1.0 - lu) + self.filled_elev[i10] * lu)
+            let raw_surf = ((self.filled_elev[i00] * (1.0 - lu) + self.filled_elev[i10] * lu)
                 * (1.0 - lv)
                 + (self.filled_elev[i01] * (1.0 - lu) + self.filled_elev[i11] * lu) * lv)
-                .max(self.sea_level - 1.0);
+                .max(self.sea_level - 1.0) as f64;
+            let surf = raw_surf.min((terrain_h - 0.5).max(ocean_top)).max(ocean_top);
             let flow_b = (self.flow[i00] * (1.0 - lu) + self.flow[i10] * lu) * (1.0 - lv)
                 + (self.flow[i01] * (1.0 - lu) + self.flow[i11] * lu) * lv;
-            let bed = terrain_h.min(surf as f64 - 1.5);
+            let bed = terrain_h.min(surf - 1.5);
             return RiverSample {
                 is_river: false,
                 is_lake: true,
@@ -611,24 +612,6 @@ impl RiverRegion {
                 flow: flow_b,
                 bank_carve: bed - terrain_h,
             };
-        }
-        // Smooth containment rim candidate around elevated inland lakes so lake water
-        // never hangs above lower shoreline terrain (merged via max() with any nearby
-        // river rim below so a lower lake rim never undercuts a higher river bank).
-        let mut lake_rim_delta: f64 = 0.0;
-        let mut lake_flow: f32 = 0.0;
-        if lake_blend >= 0.20 {
-            let surf = ((self.filled_elev[i00] * (1.0 - lu) + self.filled_elev[i10] * lu)
-                * (1.0 - lv)
-                + (self.filled_elev[i01] * (1.0 - lu) + self.filled_elev[i11] * lu) * lv)
-                .max(self.sea_level - 1.0) as f64;
-            let rim = surf + 0.6;
-            if surf > ocean_top + 0.5 && terrain_h < rim {
-                let t = smoothstep(0.20, 0.36, lake_blend as f64);
-                lake_rim_delta = (rim - terrain_h) * t;
-                lake_flow = (self.flow[i00] * (1.0 - lu) + self.flow[i10] * lu) * (1.0 - lv)
-                    + (self.flow[i01] * (1.0 - lu) + self.flow[i11] * lu) * lv;
-            }
         }
 
         // 2) Continuous meander warp for curved river channels only.
@@ -647,10 +630,6 @@ impl RiverRegion {
         let mut best_dist = f32::MAX;
         let mut best_edge: Option<&RiverEdge> = None;
         let mut best_t = 0.0_f32;
-        // Track highest adjacent river surface within `norm_d <= 4.5` so a dry bank
-        // sitting between a higher upstream edge and a lower downstream edge lifts
-        // high enough to contain the HIGHER edge (zero floating water walls).
-        let mut max_near_surf = f64::NEG_INFINITY;
 
         let z_lo = (cz - 2).max(0) as usize;
         let z_hi = (cz + 2).min(HYDRO_DIM as i32 - 1) as usize;
@@ -681,26 +660,27 @@ impl RiverRegion {
                         best_edge = Some(e);
                         best_t = t;
                     }
-                    if norm_d <= 4.5 {
-                        let s = (e.y0 + (e.y1 - e.y0) * t).max(self.sea_level - 1.0) as f64;
-                        if s > max_near_surf {
-                            max_near_surf = s;
-                        }
-                    }
                 }
             }
         }
 
         if let Some(e) = best_edge {
-            let surf = (e.y0 + (e.y1 - e.y0) * best_t).max(self.sea_level - 1.0) as f64;
+            let raw_surf = (e.y0 + (e.y1 - e.y0) * best_t).max(self.sea_level - 1.0) as f64;
+            // Clamp water surface cleanly below the actual local terrain height so rivers
+            // sit recessed inside the landscape and NEVER tower above beaches/shores.
+            let surf = raw_surf.min((terrain_h - 0.5).max(ocean_top)).max(ocean_top);
             let bank_width = if self.extreme {
-                e.width * 2.8 + 16.0
+                e.width * 3.0 + 18.0
             } else {
-                e.width * 2.6 + 14.0
+                e.width * 2.8 + 16.0
             };
             if best_dist <= 0.0 {
+                // Smooth bowl profile across the river cross-section: starts shallow
+                // (~0.3 blocks) right at the shore edge and deepens gradually toward the
+                // center instead of dropping abruptly by 2 blocks at the bank.
                 let depth_frac = ((-best_dist) / e.width.max(1.0)).clamp(0.0, 1.0) as f64;
-                let depth = 1.8 + depth_frac * if self.extreme { 3.6 } else { 2.6 };
+                let depth_curve = smoothstep(0.0, 1.0, depth_frac);
+                let depth = 0.25 + depth_curve * if self.extreme { 3.6 } else { 2.7 };
                 let bed = (surf - depth).min(terrain_h);
                 return RiverSample {
                     is_river: true,
@@ -712,49 +692,19 @@ impl RiverRegion {
                     bank_carve: bed - terrain_h,
                 };
             } else if best_dist < bank_width {
-                // Solid bank containment rim: if the surrounding terrain dips below the
-                // river's (or any immediately adjacent higher edge's) water surface,
-                // raise a smooth natural rock/earth bank so water NEVER floats as a sheer
-                // vertical curtain above dry land.
-                let contain_surf = max_near_surf.max(surf);
-                let rim_target = contain_surf + 0.6;
-                if contain_surf > ocean_top + 0.5 && terrain_h < rim_target {
-                    let lift_t = if best_dist <= 4.5 {
-                        1.0
-                    } else {
-                        1.0 - smoothstep(4.5, bank_width as f64, best_dist as f64)
-                    };
-                    let river_lift = (rim_target - terrain_h) * lift_t;
-                    return RiverSample {
-                        is_river: false,
-                        is_lake: false,
-                        is_waterfall: false,
-                        water_surface: None,
-                        bed_height: None,
-                        flow: e.flow,
-                        bank_carve: river_lift.max(lake_rim_delta),
-                    };
-                }
-                if lake_rim_delta > 0.0 {
-                    return RiverSample {
-                        is_river: false,
-                        is_lake: false,
-                        is_waterfall: false,
-                        water_surface: None,
-                        bed_height: None,
-                        flow: lake_flow.max(e.flow),
-                        bank_carve: lake_rim_delta,
-                    };
-                }
+                // Smooth transitional land-to-river slope: gently curves down to meet
+                // the water edge (`surf + 0.05`) with NO vertical wall or raised levee.
                 let t = 1.0 - smoothstep(0.0, bank_width as f64, best_dist as f64);
-                let gorge_target = surf
-                    + if self.extreme {
-                        2.0 + (1.0 - t) * 18.0
-                    } else {
-                        1.5 + (1.0 - t) * 12.0
-                    };
+                let slope = 1.0 - t;
+                let gorge_target = (surf + 0.05).max(self.sea_level as f64 + 0.05)
+                    + (slope * slope)
+                        * if self.extreme {
+                            16.0
+                        } else {
+                            9.0
+                        };
                 let carve = if terrain_h > gorge_target {
-                    -(terrain_h - gorge_target) * t * if self.extreme { 0.88 } else { 0.72 }
+                    -(terrain_h - gorge_target) * (t * 0.92)
                 } else {
                     0.0
                 };
@@ -768,18 +718,6 @@ impl RiverRegion {
                     bank_carve: carve,
                 };
             }
-        }
-
-        if lake_rim_delta > 0.0 {
-            return RiverSample {
-                is_river: false,
-                is_lake: false,
-                is_waterfall: false,
-                water_surface: None,
-                bed_height: None,
-                flow: lake_flow,
-                bank_carve: lake_rim_delta,
-            };
         }
 
         RiverSample::default()

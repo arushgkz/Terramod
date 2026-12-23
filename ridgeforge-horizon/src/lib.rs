@@ -205,7 +205,7 @@ impl Hooks for RidgeForgeMod {
     fn register(&self, r: &mut dyn Registrar, _ctx: &RegistrationContext) {
         let cfg = Self::load_config();
         eprintln!(
-            "[ridgeforge] loaded v0.1.2 (preset={}, structures_enabled={})",
+            "[ridgeforge] loaded v0.1.3 (preset={}, structures_enabled={})",
             cfg.preset.as_str(),
             cfg.structures_enabled
         );
