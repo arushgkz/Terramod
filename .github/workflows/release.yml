@@ -1,0 +1,77 @@
+name: Build and Release RidgeForge
+
+on:
+  push:
+    tags:
+      - "v*"
+      - "Main"
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  HORIZON_COMMIT: c666da0ce8ba97d5542e9d321d40f9df10455e29
+  RUST_VERSION: "1.99.1"
+
+jobs:
+  build-hmod:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Terramod
+        uses: actions/checkout@v4
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+
+      - name: Cache Cargo registry and build artifacts
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/bin/cargo-horizon-mod
+          key: cargo-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ env.HORIZON_COMMIT }}
+
+      - name: Run ridgeforge-core release tests
+        run: cargo test --release --manifest-path ridgeforge-core/Cargo.toml
+
+      - name: Install cargo-horizon-mod from pinned Horizon commit
+        run: |
+          if [ ! -x "$HOME/.cargo/bin/cargo-horizon-mod" ]; then
+            git init horizon-src
+            git -C horizon-src remote add origin https://github.com/horizon-rust/horizon.git
+            git -C horizon-src fetch --depth 1 --filter=blob:none origin "$HORIZON_COMMIT"
+            git -C horizon-src checkout FETCH_HEAD
+            cargo install --locked --path horizon-src/crates/cargo-horizon-mod
+            rm -rf horizon-src
+          fi
+
+      - name: Package ridgeforge.hmod
+        working-directory: ridgeforge-horizon
+        run: |
+          cargo horizon-mod build
+          cp target/horizon-mod/ridgeforge.hmod ../ridgeforge.hmod
+          cd ..
+          sha256sum ridgeforge.hmod > ridgeforge.hmod.sha256
+          ls -lh ridgeforge.hmod ridgeforge.hmod.sha256
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ridgeforge-hmod
+          path: |
+            ridgeforge.hmod
+            ridgeforge.hmod.sha256
+
+      - name: Attach ridgeforge.hmod to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ridgeforge.hmod
+            ridgeforge.hmod.sha256
