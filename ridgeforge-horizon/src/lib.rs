@@ -18,9 +18,54 @@ use mod_api::{
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 const CONFIG_PATHS: [&str; 2] = ["config/ridgeforge.toml", "ridgeforge.toml"];
+
+/// Shared handle read by the `structure_terrain` provider module so structures reuse
+/// the exact same config and bounded LRU caches as `ChunkGenerator`.
+static ACTIVE_CONFIG: OnceLock<Config> = OnceLock::new();
+static ACTIVE_GENERATORS: OnceLock<Mutex<HashMap<i64, Arc<TerrainGenerator>>>> = OnceLock::new();
+
+/// Whether vanilla structures are enabled in the active `ridgeforge.toml`.
+pub fn structures_enabled() -> bool {
+    ACTIVE_CONFIG
+        .get()
+        .map(|c| c.structures_enabled)
+        .unwrap_or(true)
+}
+
+/// Exact `(surface_y, water_top_y_or_i32_min, biome_id)` column query used by
+/// Horizon's `structure_terrain::Provider` mixin so every surface and underground
+/// structure spawns grounded on RidgeForge's real terrain and biomes.
+pub fn structure_column(seed: i64, x: i32, z: i32) -> (i32, i32, &'static str) {
+    let cache = ACTIVE_GENERATORS.get_or_init(|| Mutex::new(HashMap::new()));
+    let rf = {
+        let mut map = cache.lock().unwrap();
+        if let Some(g) = map.get(&seed) {
+            Arc::clone(g)
+        } else {
+            let mut cfg = ACTIVE_CONFIG
+                .get()
+                .cloned()
+                .unwrap_or_else(RidgeForgeMod::load_config);
+            cfg.seed = seed as u64;
+            let g = Arc::new(TerrainGenerator::new(cfg));
+            map.insert(seed, Arc::clone(&g));
+            g
+        }
+    };
+    let ocean_top = rf.config().sea_level - 1;
+    let s = rf.sample(x, z);
+    let water_top = if s.is_river || s.is_lake {
+        s.water_surface.unwrap_or(ocean_top).max(ocean_top)
+    } else if s.height < ocean_top {
+        ocean_top
+    } else {
+        i32::MIN
+    };
+    (s.height, water_top, s.biome_id)
+}
 
 /// Thread-safe, per-seed cache of `TerrainGenerator` instances for world workers.
 #[derive(Debug)]
@@ -56,9 +101,16 @@ impl RidgeForgeGenerator {
         if let Some(g) = map.get(&seed) {
             return Arc::clone(g);
         }
+        let shared = ACTIVE_GENERATORS.get_or_init(|| Mutex::new(HashMap::new()));
+        let mut smap = shared.lock().unwrap();
+        if let Some(g) = smap.get(&seed) {
+            map.insert(seed, Arc::clone(g));
+            return Arc::clone(g);
+        }
         let mut cfg = self.base_config.clone();
         cfg.seed = seed as u64;
         let g = Arc::new(TerrainGenerator::new(cfg));
+        smap.insert(seed, Arc::clone(&g));
         map.insert(seed, Arc::clone(&g));
         g
     }
@@ -204,8 +256,9 @@ impl RidgeForgeMod {
 impl Hooks for RidgeForgeMod {
     fn register(&self, r: &mut dyn Registrar, _ctx: &RegistrationContext) {
         let cfg = Self::load_config();
+        let _ = ACTIVE_CONFIG.set(cfg.clone());
         eprintln!(
-            "[ridgeforge] loaded v0.1.3 (preset={}, structures_enabled={})",
+            "[ridgeforge] loaded v0.1.4 (preset={}, structures_enabled={})",
             cfg.preset.as_str(),
             cfg.structures_enabled
         );

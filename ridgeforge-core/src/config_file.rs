@@ -130,9 +130,9 @@ erosion_strength = {erosion_strength:.2}
 # Vertical relief multiplier for mountains and plateaus [0.25..2.0]
 mountain_scale = {mountain_scale:.2}
 
-# Enable vanilla structures in Horizon (false by default: Horizon c666da0ce8 places
-# structure starts using vanilla biomes/heights rather than RidgeForge's, causing
-# floating villages and ruins). Set true only if you want to test raw vanilla starts.
+# Enable vanilla structures in Horizon (true by default; RidgeForge's native
+# structure_terrain mixin aligns villages, temples, ancient cities, strongholds,
+# mineshafts, trial chambers, etc. with RidgeForge biomes & heights).
 structures_enabled = {structures_enabled}
 ",
             seed = self.seed,

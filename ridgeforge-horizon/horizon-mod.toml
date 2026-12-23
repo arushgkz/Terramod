@@ -1,7 +1,7 @@
 id = "ridgeforge"
 name = "RidgeForge"
-version = "0.1.3"
-description = "Original TerraForged-inspired terrain generation mod using Horizon's native ChunkGenerator API."
+version = "0.1.4"
+description = "Original TerraForged-inspired terrain generation mod using Horizon's native ChunkGenerator API with aligned structure placement."
 authors = ["arushgkz"]
 api = "0.2"
 side = "both"
@@ -11,3 +11,15 @@ capabilities = ["registries"]
 game = "26.3"
 horizon = "c666da0ce8ba97d5542e9d321d40f9df10455e29"
 mixins = "c666da0ce8ba97d5542e9d321d40f9df10455e29"
+
+[[native.module]]
+id = "structures"
+file = "crates/horizon-client/src/game/world/world_loading.rs"
+name = "rf_structures"
+source = "src/rf_structures.rs"
+
+[[native.mixin]]
+id = "register_structure_terrain"
+target = "horizon_client::game::world_loading::mod_terrain"
+kind = "HEAD"
+helper = "src/mixins/register_structure_terrain.rs"

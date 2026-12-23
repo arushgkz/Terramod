@@ -208,8 +208,8 @@ fn pick_biome(
                 ("minecraft:snowy_slopes", [214, 224, 236])
             };
         }
-        if temp > 0.24 && moist < -0.14 {
-            return if extreme || var > 0.12 {
+        if temp > 0.34 && moist < -0.34 && rare > 0.25 {
+            return if extreme || var > 0.22 {
                 ("minecraft:eroded_badlands", [198, 118, 72])
             } else {
                 ("minecraft:badlands", [186, 114, 68])
@@ -239,8 +239,8 @@ fn pick_biome(
                 ("minecraft:grove", [178, 200, 208])
             };
         }
-        if temp > 0.20 && moist < -0.12 {
-            return if var > 0.20 {
+        if temp > 0.34 && moist < -0.32 && rare > 0.22 {
+            return if var > 0.24 {
                 ("minecraft:eroded_badlands", [204, 122, 74])
             } else if var < -0.10 {
                 ("minecraft:wooded_badlands", [168, 124, 78])
@@ -364,12 +364,12 @@ fn pick_biome(
         };
     }
 
-    // 11) Hot / arid & tropical belts (desert, badlands, savanna, jungles).
+    // 11) Hot / arid & tropical belts (desert, rare badlands accents, savanna, jungles).
     if moist < -0.13 {
-        if s.terrain_type == TerrainType::Hills || (var > 0.24 && rare > 0.0) {
-            if rare > 0.26 {
+        if moist < -0.32 && rare > 0.28 {
+            if rare > 0.44 {
                 ("minecraft:eroded_badlands", [204, 122, 74])
-            } else if rare < -0.12 {
+            } else if var < -0.10 {
                 ("minecraft:wooded_badlands", [168, 124, 78])
             } else {
                 ("minecraft:badlands", [194, 120, 72])
