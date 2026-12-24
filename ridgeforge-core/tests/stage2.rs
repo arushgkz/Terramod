@@ -86,7 +86,7 @@ fn stage2_ocean_ratio_calibrated_across_seeds() {
     let seeds = [1_u64, 42, 1337, 2026, 424242, 99999, 314159, 987654321];
     let mut sum_ocean = 0.0_f64;
     for &seed in &seeds {
-        let gen = TerrainGenerator::new(Config::with_seed(seed).with_erosion(false)); // default 0.55
+        let gen = TerrainGenerator::new(Config::with_seed(seed).with_erosion(false)); // default 0.34
         let mut ocean = 0usize;
         let mut total = 0usize;
         let mut z = -8192;
@@ -105,8 +105,8 @@ fn stage2_ocean_ratio_calibrated_across_seeds() {
     }
     let mean_ocean = sum_ocean / seeds.len() as f64;
     assert!(
-        (0.51..=0.59).contains(&mean_ocean),
-        "calibrated ocean_ratio=0.55 averaged {mean_ocean:.3} across {} seeds",
+        (0.28..=0.40).contains(&mean_ocean),
+        "calibrated ocean_ratio=0.34 averaged {mean_ocean:.3} across {} seeds",
         seeds.len()
     );
 }

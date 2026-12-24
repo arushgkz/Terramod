@@ -438,3 +438,105 @@ fn vendored_core_matches_canonical_source_with_zero_drift() {
     }
     assert!(checked >= 8, "expected >= 8 synced .rs files verified, got {checked}");
 }
+
+#[test]
+fn default_spawn_is_inland_away_from_ocean() {
+    let seeds = [1_u64, 42, 1337, 2026, 424242, 987654321];
+    for &seed in &seeds {
+        let rf = TerrainGenerator::preset(Preset::Normal, seed);
+        let (sx, sz) = rf.find_safe_spawn();
+        let center = rf.landform().sample(sx, sz);
+        assert!(
+            !center.terrain_type.is_ocean(),
+            "seed {seed}: spawn ({sx}, {sz}) landed in ocean"
+        );
+        for (dx, dz) in [(128, 0), (-128, 0), (0, 128), (0, -128)] {
+            let n = rf.landform().sample(sx + dx, sz + dz);
+            assert!(
+                !n.terrain_type.is_ocean(),
+                "seed {seed}: spawn ({sx}, {sz}) is within 128 blocks of ocean at ({}, {})",
+                sx + dx,
+                sz + dz
+            );
+        }
+    }
+}
+
+#[test]
+fn lowland_rivers_are_boat_navigable_without_one_block_drops() {
+    let rf = TerrainGenerator::preset(Preset::Normal, 1337);
+    let ocean_top = rf.config().sea_level - 1;
+    let span_chunks = 32_i32; // [-512..512] = 1024x1024 blocks
+    let w = (span_chunks * 2 * 16) as usize;
+    let mut is_nav = vec![false; w * w];
+    let mut ws_grid = vec![ocean_top; w * w];
+
+    rf.prefetch_region(-512, -512, 512, 512, 4);
+    let mut nav_cells = 0usize;
+    for cz in -span_chunks..span_chunks {
+        for cx in -span_chunks..span_chunks {
+            let hm = rf.generate_chunk(cx, cz);
+            for lz in 0..16 {
+                for lx in 0..16 {
+                    let gx = ((cx + span_chunks) * 16 + lx as i32) as usize;
+                    let gz = ((cz + span_chunks) * 16 + lz as i32) as usize;
+                    let i = lz * 16 + lx;
+                    let gi = gz * w + gx;
+                    if (hm.is_river[i] || hm.is_lake[i]) && !hm.is_waterfall[i] {
+                        let ws = hm.water_surface[i];
+                        if ws <= ocean_top + 10 {
+                            is_nav[gi] = true;
+                            ws_grid[gi] = ws;
+                            nav_cells += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    assert!(nav_cells > 0, "expected navigable lowland river/lake cells in test region");
+    let mut flat_cells = 0usize;
+    let mut steep_drops = 0usize;
+    let mut sinks = 0usize;
+    for gz in 1..(w - 1) {
+        for gx in 1..(w - 1) {
+            let gi = gz * w + gx;
+            if !is_nav[gi] {
+                continue;
+            }
+            if ws_grid[gi] == ocean_top {
+                flat_cells += 1;
+            }
+            for ni in [gi - 1, gi + 1, gi - w, gi + w] {
+                if is_nav[ni] && (ws_grid[gi] - ws_grid[ni]).abs() > 1 {
+                    steep_drops += 1;
+                }
+            }
+            // No 1-block sunken pit between higher water neighbors on either axis.
+            if is_nav[gi - 1]
+                && is_nav[gi + 1]
+                && ws_grid[gi] < ws_grid[gi - 1]
+                && ws_grid[gi] < ws_grid[gi + 1]
+            {
+                sinks += 1;
+            }
+            if is_nav[gi - w]
+                && is_nav[gi + w]
+                && ws_grid[gi] < ws_grid[gi - w]
+                && ws_grid[gi] < ws_grid[gi + w]
+            {
+                sinks += 1;
+            }
+        }
+    }
+    assert!(
+        flat_cells > 0,
+        "expected flat boat-navigable river/lake cells at ocean_top ({ocean_top}), got {flat_cells}/{nav_cells}"
+    );
+    assert_eq!(sinks, 0, "found {sinks} sunken 1-block pits in navigable rivers");
+    assert!(
+        steep_drops as f64 / nav_cells as f64 <= 0.001,
+        "too many >1-block drops in navigable rivers: {steep_drops}/{nav_cells}"
+    );
+}

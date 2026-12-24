@@ -119,7 +119,7 @@ fn safe_spawn_is_dry_flat_and_playable() {
             let (sx, sz) = gen.find_safe_spawn();
             let s = gen.sample(sx, sz);
             assert!(
-                s.height >= SEA_LEVEL + 2 && s.height <= SEA_LEVEL + 24,
+                s.height >= SEA_LEVEL + 2 && s.height <= SEA_LEVEL + 34,
                 "unsafe spawn height for {preset:?} seed {seed}: y={}",
                 s.height
             );

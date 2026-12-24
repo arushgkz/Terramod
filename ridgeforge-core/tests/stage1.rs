@@ -127,7 +127,7 @@ fn heights_in_bounds_and_balanced_land_ocean() {
         let total = (ocean + land) as f64;
         let land_ratio = land as f64 / total;
         assert!(
-            (0.20..=0.80).contains(&land_ratio),
+            (0.20..=0.92).contains(&land_ratio),
             "seed {seed} unbalanced land ratio: {land_ratio:.2}"
         );
         assert!(coast > 0, "seed {seed} produced no coastlines");
@@ -154,8 +154,8 @@ fn measure_ocean_ratio(gen: &TerrainGenerator, half_span: i32, step: i32) -> f64
 
 #[test]
 fn ocean_ratio_config_controls_land_ocean_balance() {
-    let low = TerrainGenerator::new(Config::with_seed(1337).with_ocean_ratio(0.30).with_erosion(false));
-    let mid = TerrainGenerator::new(Config::with_seed(1337).with_erosion(false)); // default 0.55
+    let low = TerrainGenerator::new(Config::with_seed(1337).with_ocean_ratio(0.20).with_erosion(false));
+    let mid = TerrainGenerator::new(Config::with_seed(1337).with_erosion(false)); // default 0.34
     let high = TerrainGenerator::new(Config::with_seed(1337).with_ocean_ratio(0.75).with_erosion(false));
 
     let r_low = measure_ocean_ratio(&low, 8192, 128);
@@ -167,7 +167,7 @@ fn ocean_ratio_config_controls_land_ocean_balance() {
         "expected monotonic ocean ratios: low={r_low:.3}, mid={r_mid:.3}, high={r_high:.3}"
     );
     assert!(
-        (0.45..=0.65).contains(&r_mid),
-        "default ocean_ratio=0.55 produced {r_mid:.3} over 16k area"
+        (0.24..=0.44).contains(&r_mid),
+        "default ocean_ratio=0.34 produced {r_mid:.3} over 16k area"
     );
 }

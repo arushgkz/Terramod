@@ -1,6 +1,6 @@
 id = "ridgeforge"
 name = "RidgeForge"
-version = "0.1.8"
+version = "0.1.9"
 description = "Original TerraForged-inspired terrain generation mod using Horizon's native ChunkGenerator API with aligned structure placement."
 authors = ["arushgkz"]
 api = "0.2"

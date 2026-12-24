@@ -166,7 +166,37 @@ impl TerrainGenerator {
                 if fallback.is_none() {
                     fallback = Some((x, z));
                 }
-                let cs = self.climate.classify(&s);
+                // Prefer truly inland spawn points away from nearby ocean coastlines
+                // so players don't spawn next to an ocean on every seed.
+                let mut inland = true;
+                for dist in [128, 256] {
+                    for (dx, dz) in [
+                        (dist, 0),
+                        (-dist, 0),
+                        (0, dist),
+                        (0, -dist),
+                        (dist, dist),
+                        (-dist, dist),
+                        (dist, -dist),
+                        (-dist, -dist),
+                    ] {
+                        if self.landform.sample(x + dx, z + dz).terrain_type.is_ocean() {
+                            inland = false;
+                            break;
+                        }
+                    }
+                    if !inland {
+                        break;
+                    }
+                }
+                if !inland {
+                    continue;
+                }
+                let final_s = self.sample(x, z);
+                if final_s.is_river || final_s.is_lake || final_s.height < sea + 2 {
+                    continue;
+                }
+                let cs = self.climate.classify(&final_s);
                 if cs.temperature >= -0.05
                     && matches!(
                         cs.biome_id,

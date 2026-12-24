@@ -524,7 +524,7 @@ impl RiverRegion {
             if self.raw_elev[cur] <= self.sea_level {
                 return (RiverTerminus::Ocean, step);
             }
-            if step > 0 && self.is_lake_node[cur] {
+            if self.is_lake_node[cur] && (step > 0 || self.downstream[cur] == u32::MAX) {
                 return (RiverTerminus::Lake, step);
             }
             let ds = self.downstream[cur];
@@ -532,6 +532,9 @@ impl RiverRegion {
                 return (RiverTerminus::Stalled, step);
             }
             let ds_idx = ds as usize;
+            if self.is_lake_node[ds_idx] {
+                return (RiverTerminus::Lake, step + 1);
+            }
             if self.filled_elev[ds_idx] > self.filled_elev[cur] + 1e-4 {
                 return (RiverTerminus::Stalled, step);
             }
@@ -599,10 +602,14 @@ impl RiverRegion {
                 * (1.0 - lv)
                 + (self.filled_elev[i01] * (1.0 - lu) + self.filled_elev[i11] * lu) * lv)
                 .max(self.sea_level - 1.0) as f64;
-            let surf = raw_surf.min((terrain_h - 0.5).max(ocean_top)).max(ocean_top);
+            // Keep lowland lakes completely flat at `ocean_top` (62) for seamless boat travel
+            // between rivers, lakes, and seas, then smoothly blend upward for alpine lakes.
+            let upland_blend = smoothstep(ocean_top + 10.0, ocean_top + 26.0, raw_surf);
+            let leveled = ocean_top + (raw_surf - ocean_top) * upland_blend;
+            let surf = leveled.min((terrain_h - 0.5).max(ocean_top)).max(ocean_top);
             let flow_b = (self.flow[i00] * (1.0 - lu) + self.flow[i10] * lu) * (1.0 - lv)
                 + (self.flow[i01] * (1.0 - lu) + self.flow[i11] * lu) * lv;
-            let bed = terrain_h.min(surf - 1.5);
+            let bed = terrain_h.min(surf - 1.6);
             return RiverSample {
                 is_river: false,
                 is_lake: true,
@@ -666,21 +673,29 @@ impl RiverRegion {
 
         if let Some(e) = best_edge {
             let raw_surf = (e.y0 + (e.y1 - e.y0) * best_t).max(self.sea_level - 1.0) as f64;
-            // Clamp water surface cleanly below the actual local terrain height so rivers
-            // sit recessed inside the landscape and NEVER tower above beaches/shores.
-            let surf = raw_surf.min((terrain_h - 0.5).max(ocean_top)).max(ocean_top);
+            // Smooth navigable lowland river leveling:
+            // - For non-waterfall lowland/valley rivers (`raw_surf <= ocean_top + 10.0`),
+            //   `upland_blend == 0.0`, keeping the water surface completely flat at
+            //   `ocean_top` (62) with zero 1-block drops so boats travel upstream effortlessly.
+            // - Above `ocean_top + 10.0`, `smoothstep` blends smoothly up toward `raw_surf`
+            //   with zero discontinuous cliffs or chunk seams.
+            let surf = {
+                let upland_blend = smoothstep(ocean_top + 10.0, ocean_top + 26.0, raw_surf);
+                let leveled = ocean_top + (raw_surf - ocean_top) * upland_blend;
+                leveled.min((terrain_h - 0.5).max(ocean_top)).max(ocean_top)
+            };
             let bank_width = if self.extreme {
                 e.width * 3.0 + 18.0
             } else {
                 e.width * 2.8 + 16.0
             };
             if best_dist <= 0.0 {
-                // Smooth bowl profile across the river cross-section: starts shallow
-                // (~0.3 blocks) right at the shore edge and deepens gradually toward the
-                // center instead of dropping abruptly by 2 blocks at the bank.
+                // Smooth boat-friendly bowl profile across the river cross-section:
+                // starts at least ~0.75 blocks deep near the edge and deepens smoothly
+                // toward the center so boats never ground or hit sudden steps.
                 let depth_frac = ((-best_dist) / e.width.max(1.0)).clamp(0.0, 1.0) as f64;
                 let depth_curve = smoothstep(0.0, 1.0, depth_frac);
-                let depth = 0.25 + depth_curve * if self.extreme { 3.6 } else { 2.7 };
+                let depth = 0.75 + depth_curve * if self.extreme { 3.2 } else { 2.4 };
                 let bed = (surf - depth).min(terrain_h);
                 return RiverSample {
                     is_river: true,

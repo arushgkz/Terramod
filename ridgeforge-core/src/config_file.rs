@@ -109,7 +109,7 @@ preset = \"{preset}\"
 # Approximate width (in blocks) of primary continental masses [200..16000]
 continent_scale = {continent_scale:.1}
 
-# Target ocean fraction strictly between 0.05 and 0.95 (0.55 ≈ 55% ocean / 45% land)
+# Target ocean fraction strictly between 0.05 and 0.95 (0.34 ≈ 34% ocean / 66% land)
 ocean_ratio = {ocean_ratio:.3}
 
 # Domain-warp displacement (in blocks) shaping peninsulas and bays [0..2000]

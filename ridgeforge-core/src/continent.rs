@@ -156,9 +156,9 @@ impl Default for Config {
         Self {
             seed: 0,
             preset: Preset::Normal,
-            continent_scale: 1850.0,
-            ocean_ratio: 0.55,
-            warp_strength: 380.0,
+            continent_scale: 2550.0,
+            ocean_ratio: 0.34,
+            warp_strength: 440.0,
             coast_detail: 0.14,
             sea_level: SEA_LEVEL,
             erosion_enabled: true,
@@ -182,9 +182,9 @@ impl Config {
             Preset::Normal => Self {
                 seed,
                 preset,
-                continent_scale: 1850.0,
-                ocean_ratio: 0.55,
-                warp_strength: 380.0,
+                continent_scale: 2550.0,
+                ocean_ratio: 0.34,
+                warp_strength: 440.0,
                 coast_detail: 0.14,
                 erosion_strength: 1.0,
                 mountain_scale: 1.0,
@@ -193,9 +193,9 @@ impl Config {
             Preset::Realistic => Self {
                 seed,
                 preset,
-                continent_scale: 2450.0,
-                ocean_ratio: 0.60,
-                warp_strength: 460.0,
+                continent_scale: 3100.0,
+                ocean_ratio: 0.40,
+                warp_strength: 520.0,
                 coast_detail: 0.11,
                 erosion_strength: 0.90,
                 mountain_scale: 0.88,
@@ -204,9 +204,9 @@ impl Config {
             Preset::Fantasy => Self {
                 seed,
                 preset,
-                continent_scale: 1550.0,
-                ocean_ratio: 0.46,
-                warp_strength: 520.0,
+                continent_scale: 2100.0,
+                ocean_ratio: 0.28,
+                warp_strength: 560.0,
                 coast_detail: 0.18,
                 erosion_strength: 1.15,
                 mountain_scale: 1.24,
@@ -226,9 +226,9 @@ impl Config {
             Preset::Extreme => Self {
                 seed,
                 preset,
-                continent_scale: 1850.0,
-                ocean_ratio: 0.55,
-                warp_strength: 380.0,
+                continent_scale: 2550.0,
+                ocean_ratio: 0.34,
+                warp_strength: 440.0,
                 coast_detail: 0.14,
                 erosion_strength: 1.45,
                 mountain_scale: 1.0,
@@ -430,13 +430,13 @@ impl ContinentGenerator {
             let t = smoothstep(-0.45, -0.14, c);
             (sea - 25.0) + t * 13.0 + micro * 1.9
         } else if c < -0.02 {
-            // Continental shelf: sea - 12 .. sea - 4 (51..59)
+            // Continental shelf: sea - 19 .. sea - 11 (44..52)
             let t = smoothstep(-0.14, -0.02, c);
-            (sea - 12.0) + t * 8.0 + micro * 0.9
+            (sea - 19.0) + t * 8.0 + micro * 0.9
         } else if c < 0.045 {
-            // Coastline & gentle beach rise: sea - 4 .. sea + 3 (59..66)
+            // Coastline & gentle beach rise: sea - 11 .. sea + 3 (52..66)
             let t = smoothstep(-0.02, 0.045, c);
-            (sea - 4.0) + t * 7.0 + micro * 0.55
+            (sea - 11.0) + t * 14.0 + micro * 0.55
         } else if c < 0.28 {
             // Coastal lowlands: sea + 3 .. sea + 16 (66..79)
             let t = smoothstep(0.045, 0.28, c);
