@@ -4,6 +4,8 @@
 /ridgeforge-horizon/.horizon/
 /skyforge-weather/target/
 /skyforge-weather/.horizon/
+/peak-villages/target/
+/peak-villages/.horizon/
 /ridgeforge-core/maps/
 /horizon-src/
 *.exe
