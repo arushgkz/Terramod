@@ -1,0 +1,9 @@
+[package]
+name = "mod-skyforge"
+version = "0.1.0"
+edition = "2024"
+description = "Dynamic IRL-inspired weather native mod for Horizon (portable, zero mixins)."
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }

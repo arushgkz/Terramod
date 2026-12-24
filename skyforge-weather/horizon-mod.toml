@@ -1,0 +1,13 @@
+id = "skyforge"
+name = "SkyForge Weather"
+version = "0.1.0"
+description = "Dynamic IRL-inspired weather for Horizon: stacking multi-layer snow, seasonal thawing, monsoon crop irrigation, thunderstorm wind stress, fire extinguishing, and mud saturation."
+authors = ["arushgkz"]
+api = "0.2"
+side = "both"
+capabilities = ["registries"]
+
+[native]
+game = "26.3"
+horizon = "c666da0ce8ba97d5542e9d321d40f9df10455e29"
+mixins = "c666da0ce8ba97d5542e9d321d40f9df10455e29"

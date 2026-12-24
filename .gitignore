@@ -2,6 +2,8 @@
 /ridgeforge-core/target/
 /ridgeforge-horizon/target/
 /ridgeforge-horizon/.horizon/
+/skyforge-weather/target/
+/skyforge-weather/.horizon/
 /ridgeforge-core/maps/
 /horizon-src/
 *.exe
