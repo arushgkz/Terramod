@@ -1,6 +1,6 @@
 [package]
 name = "mod-ridgeforge"
-version = "0.1.7"
+version = "0.1.8"
 edition = "2024"
 description = "Thin native Horizon adapter wiring ridgeforge-core into the official ChunkGenerator API (no mixins)."
 license = "MIT OR Apache-2.0"

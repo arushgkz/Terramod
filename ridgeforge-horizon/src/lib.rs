@@ -353,7 +353,7 @@ impl Hooks for RidgeForgeMod {
         let cfg = Self::load_config();
         let _ = ACTIVE_CONFIG.set(cfg.clone());
         eprintln!(
-            "[ridgeforge] loaded v0.1.7 (preset={}, structures_enabled={})",
+            "[ridgeforge] loaded v0.1.8 (preset={}, structures_enabled={})",
             cfg.preset.as_str(),
             cfg.structures_enabled
         );
