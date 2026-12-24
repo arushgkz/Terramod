@@ -84,6 +84,8 @@ pub struct VillagePalette {
     pub light: &'static str,
     pub door_bottom: &'static str,
     pub door_top: &'static str,
+    pub bed_head: &'static str,
+    pub bed_foot: &'static str,
 }
 
 impl VillagePalette {
@@ -104,6 +106,8 @@ impl VillagePalette {
                 light: "minecraft:lantern",
                 door_bottom: "minecraft:spruce_door[facing=south,half=lower,hinge=left,open=false]",
                 door_top: "minecraft:spruce_door[facing=south,half=upper,hinge=left,open=false]",
+                bed_head: "minecraft:blue_bed[facing=north,occupied=false,part=head]",
+                bed_foot: "minecraft:blue_bed[facing=north,occupied=false,part=foot]",
             },
             VillageStyle::MountainMeadow => Self {
                 foundation: "minecraft:cobblestone",
@@ -120,6 +124,8 @@ impl VillagePalette {
                 light: "minecraft:lantern",
                 door_bottom: "minecraft:oak_door[facing=south,half=lower,hinge=left,open=false]",
                 door_top: "minecraft:oak_door[facing=south,half=upper,hinge=left,open=false]",
+                bed_head: "minecraft:red_bed[facing=north,occupied=false,part=head]",
+                bed_foot: "minecraft:red_bed[facing=north,occupied=false,part=foot]",
             },
         }
     }
@@ -281,7 +287,7 @@ pub fn build_house(ops: &mut Vec<BlockOp>, site: HouseSite, pal: VillagePalette,
         state: pal.light,
     });
 
-    // 4) Cozy interior furnishings (crafting table, barrel, warm floor lantern).
+    // 4) Cozy interior furnishings (crafting table, barrel, warm floor lantern, cozy bed).
     ops.push(BlockOp {
         x: x0 + 1,
         y: fy + 1,
@@ -299,6 +305,19 @@ pub fn build_house(ops: &mut Vec<BlockOp>, site: HouseSite, pal: VillagePalette,
         y: fy + 1,
         z: z0 + 1,
         state: pal.light,
+    });
+    // Two-part bed along the left interior wall (clear of chimney, door & crafting table).
+    ops.push(BlockOp {
+        x: x0 + 1,
+        y: fy + 1,
+        z: z0 + 2,
+        state: pal.bed_head,
+    });
+    ops.push(BlockOp {
+        x: x0 + 1,
+        y: fy + 1,
+        z: z0 + 3,
+        state: pal.bed_foot,
     });
 
     // 5) Pitched alpine gable roof with snow/slab cap.

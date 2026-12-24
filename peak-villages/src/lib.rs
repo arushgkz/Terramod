@@ -274,7 +274,7 @@ impl PeakVillagesMod {
 #[mod_api::horizon_mod]
 impl Hooks for PeakVillagesMod {
     fn register(&self, _r: &mut dyn Registrar, _ctx: &RegistrationContext) {
-        eprintln!("[peakvillages] loaded v0.1.1 (intact walls, villagers & golem, zero floating foundations)");
+        eprintln!("[peakvillages] loaded v0.1.2 (intact walls, cozy beds, villagers & golem, zero floating foundations)");
     }
 
     fn register_commands(&self, _host: &mut dyn ServerHost, event: &mut RegisterCommandsEvent<'_>) {
@@ -298,7 +298,7 @@ impl Hooks for PeakVillagesMod {
         if arg == "status" {
             let count = state().lock().map(|s| s.built_count).unwrap_or(0);
             let _ = host.messages().broadcast(Text::literal(format!(
-                "PeakVillages v0.1.1 | villages built: {count} | /peakvillage build|snowy|meadow"
+                "PeakVillages v0.1.2 | villages built: {count} | /peakvillage build|snowy|meadow"
             )));
             return Flow::Cancel;
         }
