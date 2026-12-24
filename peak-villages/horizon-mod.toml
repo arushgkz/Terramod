@@ -1,6 +1,6 @@
 id = "peakvillages"
 name = "PeakVillages"
-version = "0.1.0"
+version = "0.1.1"
 description = "Custom Uttarakhand & snowy alpine mountain villages with deep stone foundations (zero floating houses), carved stepped mountain paths, lantern-lit interiors, and terraced farms. Works seamlessly with RidgeForge and SkyForge Weather."
 authors = ["arushgkz"]
 api = "0.2"

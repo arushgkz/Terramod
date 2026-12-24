@@ -148,19 +148,16 @@ impl PeakVillagesMod {
         cx: i32,
         cz: i32,
         style: VillageStyle,
-    ) -> Option<(i32, usize)> {
+    ) -> Option<(i32, usize, usize)> {
         let (plaza_y, plaza_min) = Self::sample_footprint_bounds(host, dim, cx, cz, 4, 4)?;
         let pal = VillagePalette::for_style(style);
         let mut ops: Vec<BlockOp> = Vec::with_capacity(8192);
 
-        // 1) Central plaza terrace.
-        build_plaza(&mut ops, cx, cz, plaza_y, plaza_min, pal);
-
-        // 2) Pre-sample surrounding ground grid once for smooth mountain paths.
+        // 1) Pre-sample surrounding ground grid once for smooth mountain paths.
         let mut gmap: HashMap<(i32, i32), i32> = HashMap::new();
-        let mut cols = Vec::with_capacity(41 * 41);
-        for dx in -20..=20 {
-            for dz in -20..=20 {
+        let mut cols = Vec::with_capacity(45 * 45);
+        for dx in -22..=22 {
+            for dz in -22..=22 {
                 cols.push((cx + dx, cz + dz));
             }
         }
@@ -172,13 +169,15 @@ impl PeakVillagesMod {
             }
         }
 
-        // 3) Four adaptive mountainside houses placed cleanly around the plaza.
+        // 2) Pre-compute all house & farm sites FIRST so paths NEVER carve into walls/interiors!
         let offsets = [
-            (-11, -9, 3, 3, true),
-            (11, -8, 3, 3, false),
-            (-10, 11, 3, 2, false),
-            (11, 10, 3, 3, true),
+            (-13, -11, 3, 3, true),
+            (13, -10, 3, 3, false),
+            (-12, 12, 3, 2, false),
+            (13, 12, 3, 3, true),
         ];
+        let mut houses: Vec<(HouseSite, bool)> = Vec::with_capacity(offsets.len());
+        let mut protected: Vec<(i32, i32, i32, i32)> = Vec::with_capacity(offsets.len() + 1);
         for (ox, oz, hw, hd, tall) in offsets {
             let hx = cx + ox;
             let hz = cz + oz;
@@ -193,37 +192,89 @@ impl PeakVillagesMod {
                     floor_y,
                     min_ground_y,
                 };
-                build_house(&mut ops, site, pal, tall);
-                let door = (hx, floor_y, hz + hd + 1);
-                let plaza_edge = (cx, plaza_y, cz);
-                build_mountain_path(&mut ops, door, plaza_edge, pal, &|x, z| {
-                    *gmap.get(&(x, z)).unwrap_or(&plaza_y)
-                });
+                houses.push((site, tall));
+                // Include a 1-block roof-eave padding around every house footprint.
+                protected.push((hx - hw - 1, hz - hd - 1, hx + hw + 1, hz + hd + 1));
             }
         }
 
-        // 4) Terraced alpine farm on the sunny south side.
         let fx = cx;
-        let fz = cz - 12;
-        if let Some((farm_y, farm_min)) = Self::sample_footprint_bounds(host, dim, fx, fz, 3, 2) {
-            build_terraced_farm(&mut ops, fx, fz, farm_y, farm_min, pal);
-            build_mountain_path(&mut ops, (fx, farm_y, fz + 2), (cx, plaza_y, cz - 4), pal, &|x, z| {
+        let fz = cz - 13;
+        let farm_bounds = Self::sample_footprint_bounds(host, dim, fx, fz, 3, 2);
+        if farm_bounds.is_some() {
+            protected.push((fx - 3, fz - 2, fx + 3, fz + 2));
+        }
+
+        // 3) Build stepped mountain paths FIRST (strictly avoiding all protected footprints).
+        for &(site, _) in &houses {
+            let door = (site.cx, site.floor_y, site.cz + site.hd + 2);
+            let plaza_edge = (cx, plaza_y, cz);
+            build_mountain_path(&mut ops, door, plaza_edge, pal, &protected, &|x, z| {
                 *gmap.get(&(x, z)).unwrap_or(&plaza_y)
             });
         }
+        if let Some((farm_y, _)) = farm_bounds {
+            build_mountain_path(
+                &mut ops,
+                (fx, farm_y, fz + 3),
+                (cx, plaza_y, cz - 4),
+                pal,
+                &protected,
+                &|x, z| *gmap.get(&(x, z)).unwrap_or(&plaza_y),
+            );
+        }
+
+        // 4) Build central plaza terrace.
+        build_plaza(&mut ops, cx, cz, plaza_y, plaza_min, pal);
+
+        // 5) Build ALL houses and terraced farm LAST so every wall, window, door & interior is 100% intact!
+        for &(site, tall) in &houses {
+            build_house(&mut ops, site, pal, tall);
+        }
+        if let Some((farm_y, farm_min)) = farm_bounds {
+            build_terraced_farm(&mut ops, fx, fz, farm_y, farm_min, pal);
+        }
 
         let placed = Self::apply_ops(host, dim, ops);
+
+        // 6) Populate village with living villagers (1 per house + 2 in plaza) and an iron golem!
+        let mut villagers_spawned = 0usize;
+        for &(site, _) in &houses {
+            let pos = [site.cx as f64 + 0.5, (site.floor_y + 1) as f64, site.cz as f64 + 0.5];
+            if host
+                .summon(dim, "minecraft:villager", pos, Default::default())
+                .is_some()
+            {
+                villagers_spawned += 1;
+            }
+        }
+        for (dx, dz) in [(2.5, 2.5), (-2.5, -2.5)] {
+            let pos = [cx as f64 + dx, (plaza_y + 1) as f64, cz as f64 + dz];
+            if host
+                .summon(dim, "minecraft:villager", pos, Default::default())
+                .is_some()
+            {
+                villagers_spawned += 1;
+            }
+        }
+        let _ = host.summon(
+            dim,
+            "minecraft:iron_golem",
+            [cx as f64 + 2.5, (plaza_y + 1) as f64, cz as f64 - 2.5],
+            Default::default(),
+        );
+
         if let Ok(mut st) = state().lock() {
             st.built_count += 1;
         }
-        Some((plaza_y, placed))
+        Some((plaza_y, placed, villagers_spawned))
     }
 }
 
 #[mod_api::horizon_mod]
 impl Hooks for PeakVillagesMod {
     fn register(&self, _r: &mut dyn Registrar, _ctx: &RegistrationContext) {
-        eprintln!("[peakvillages] loaded v0.1.0 (snowy alpine & Uttarakhand mountain villages)");
+        eprintln!("[peakvillages] loaded v0.1.1 (intact walls, villagers & golem, zero floating foundations)");
     }
 
     fn register_commands(&self, _host: &mut dyn ServerHost, event: &mut RegisterCommandsEvent<'_>) {
@@ -247,7 +298,7 @@ impl Hooks for PeakVillagesMod {
         if arg == "status" {
             let count = state().lock().map(|s| s.built_count).unwrap_or(0);
             let _ = host.messages().broadcast(Text::literal(format!(
-                "PeakVillages v0.1.0 | villages built: {count} | /peakvillage build|snowy|meadow"
+                "PeakVillages v0.1.1 | villages built: {count} | /peakvillage build|snowy|meadow"
             )));
             return Flow::Cancel;
         }
@@ -277,9 +328,9 @@ impl Hooks for PeakVillagesMod {
         };
 
         match Self::spawn_village(host, dim, cx, cz, style) {
-            Some((py, placed)) => {
+            Some((py, placed, villagers)) => {
                 let _ = host.messages().broadcast(Text::literal(format!(
-                    "PeakVillages: Built {} village at ({cx}, {py}, {cz}) ({placed} blocks, zero floating foundations).",
+                    "PeakVillages: Built {} village at ({cx}, {py}, {cz}) ({placed} blocks, {villagers} villagers + golem).",
                     style.as_str()
                 )));
             }

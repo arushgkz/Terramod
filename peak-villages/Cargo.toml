@@ -1,6 +1,6 @@
 [package]
 name = "mod-peakvillages"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Adaptive mountain & snowy alpine villages native mod for Horizon (portable, zero mixins)."
 license = "MIT OR Apache-2.0"

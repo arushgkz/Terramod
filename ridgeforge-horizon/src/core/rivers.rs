@@ -604,7 +604,7 @@ impl RiverRegion {
                 .max(self.sea_level - 1.0) as f64;
             // Keep lowland lakes completely flat at `ocean_top` (62) for seamless boat travel
             // between rivers, lakes, and seas, then smoothly blend upward for alpine lakes.
-            let upland_blend = smoothstep(ocean_top + 10.0, ocean_top + 26.0, raw_surf);
+            let upland_blend = smoothstep(ocean_top + 32.0, ocean_top + 56.0, raw_surf);
             let leveled = ocean_top + (raw_surf - ocean_top) * upland_blend;
             let surf = leveled.min((terrain_h - 0.5).max(ocean_top)).max(ocean_top);
             let flow_b = (self.flow[i00] * (1.0 - lu) + self.flow[i10] * lu) * (1.0 - lv)
@@ -680,7 +680,7 @@ impl RiverRegion {
             // - Above `ocean_top + 10.0`, `smoothstep` blends smoothly up toward `raw_surf`
             //   with zero discontinuous cliffs or chunk seams.
             let surf = {
-                let upland_blend = smoothstep(ocean_top + 10.0, ocean_top + 26.0, raw_surf);
+                let upland_blend = smoothstep(ocean_top + 32.0, ocean_top + 56.0, raw_surf);
                 let leveled = ocean_top + (raw_surf - ocean_top) * upland_blend;
                 leveled.min((terrain_h - 0.5).max(ocean_top)).max(ocean_top)
             };

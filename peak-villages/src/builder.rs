@@ -554,12 +554,15 @@ pub fn build_terraced_farm(
 }
 
 /// Carve & step a mountain-adaptive path connecting `(x0, y0, z0)` to `(x1, y1, z1)`.
-/// Carves headroom into slopes and builds solid stone retaining support beneath drops!
+/// Carves headroom into slopes and builds solid stone retaining support beneath drops,
+/// strictly skipping any column inside `protected` building footprints `(x0, z0, x1, z1)`
+/// so paths NEVER carve holes through house walls or interiors!
 pub fn build_mountain_path(
     ops: &mut Vec<BlockOp>,
     from: (i32, i32, i32),
     to: (i32, i32, i32),
     pal: VillagePalette,
+    protected: &[(i32, i32, i32, i32)],
     ground_lookup: &dyn Fn(i32, i32) -> i32,
 ) {
     let steps = (to.0 - from.0).abs().max((to.2 - from.2).abs()).max(1);
@@ -571,6 +574,12 @@ pub fn build_mountain_path(
 
         for ox in -1..=1 {
             let px = x + ox;
+            if protected
+                .iter()
+                .any(|&(bx0, bz0, bx1, bz1)| px >= bx0 && px <= bx1 && z >= bz0 && z <= bz1)
+            {
+                continue;
+            }
             let ground = ground_lookup(px, z);
             let floor = ground.min(y - 2) - 1;
             for py in floor..y {
@@ -597,18 +606,24 @@ pub fn build_mountain_path(
             }
         }
         if i > 0 && i < steps && i % 6 == 0 {
-            ops.push(BlockOp {
-                x: x + 1,
-                y: y + 1,
-                z,
-                state: pal.fence,
-            });
-            ops.push(BlockOp {
-                x: x + 1,
-                y: y + 2,
-                z,
-                state: pal.light,
-            });
+            let lx = x + 1;
+            if !protected
+                .iter()
+                .any(|&(bx0, bz0, bx1, bz1)| lx >= bx0 && lx <= bx1 && z >= bz0 && z <= bz1)
+            {
+                ops.push(BlockOp {
+                    x: lx,
+                    y: y + 1,
+                    z,
+                    state: pal.fence,
+                });
+                ops.push(BlockOp {
+                    x: lx,
+                    y: y + 2,
+                    z,
+                    state: pal.light,
+                });
+            }
         }
     }
 }
